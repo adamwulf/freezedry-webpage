@@ -1,0 +1,145 @@
+/* Freeze-Dry Webpage — extension button popup ("menu")
+ *
+ * A small panel that opens from the toolbar button. Each menu item is one
+ * quality-of-life action; "Freeze-dry this page" is the first. Light/dark aware
+ * so it matches the browser chrome. */
+
+:root {
+  --fd-bg: #ffffff;
+  --fd-fg: #1c1e21;
+  --fd-muted: #6b7280;
+  --fd-border: #e5e7eb;
+  --fd-hover: #f3f4f6;
+  --fd-accent: #0284c7; /* ice blue */
+  --fd-ok: #157347;
+  --fd-err: #b42318;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fd-bg: #1f2023;
+    --fd-fg: #e7e8ea;
+    --fd-muted: #9aa0a6;
+    --fd-border: #34363a;
+    --fd-hover: #2a2c30;
+    --fd-accent: #38bdf8;
+    --fd-ok: #4ecb8a;
+    --fd-err: #f2857c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  font-size: 14px;
+  color: var(--fd-fg);
+  background: var(--fd-bg);
+}
+
+.fd-popup {
+  width: 288px;
+  padding: 8px;
+}
+
+.fd-popup-head {
+  padding: 6px 8px 10px;
+  border-bottom: 1px solid var(--fd-border);
+  margin-bottom: 6px;
+}
+
+.fd-popup-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fd-muted);
+}
+
+.fd-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fd-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fd-menu-item:hover {
+  background: var(--fd-hover);
+}
+
+.fd-menu-item:focus-visible {
+  outline: 2px solid var(--fd-accent);
+  outline-offset: -2px;
+}
+
+.fd-menu-item[disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.fd-menu-icon {
+  font-size: 20px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.fd-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fd-menu-label {
+  font-weight: 600;
+}
+
+.fd-menu-desc {
+  font-size: 12px;
+  color: var(--fd-muted);
+}
+
+.fd-status {
+  min-height: 1em;
+  margin: 8px 2px 2px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--fd-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fd-status.is-working {
+  color: var(--fd-fg);
+}
+
+.fd-status.is-ok {
+  color: var(--fd-ok);
+}
+
+.fd-status.is-error {
+  color: var(--fd-err);
+}
