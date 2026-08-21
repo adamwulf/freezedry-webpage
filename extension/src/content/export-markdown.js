@@ -1,4 +1,4 @@
-// Better Canvas — Markdown export (runs in the page context)
+// Freeze-Dry Webpage — Markdown export (runs in the page context)
 //
 // Injected on demand into the active tab AFTER the vendored readability.js,
 // turndown.js, and turndown-plugin-gfm.js classic scripts (the popup injects
@@ -16,9 +16,9 @@
 // hidden forms out of the Markdown, and the export never comes back empty.
 //
 // Images are inlined as data: URIs by fetching each one through the service
-// worker (the same BC_FETCH_RESOURCE proxy + SSRF guard freeze-dry uses), so
+// worker (the same FD_FETCH_RESOURCE proxy + SSRF guard freeze-dry uses), so
 // the .md is self-contained even for images behind the user's login. Each one
-// runs through the shared Allume-mirrored optimizer (BCImageOptimizer):
+// runs through the shared Allume-mirrored optimizer (FDImageOptimizer):
 // jpeg/png re-encodes as webp @0.82 and is kept only when it saves enough;
 // everything else (gif, svg, webp, …) keeps its original bytes. Unlike
 // freeze-dry — where intrinsic image size participates in layout when the
@@ -35,7 +35,7 @@
 // The download is triggered here, in the page, for the same reasons as in
 // capture-page.js (no "downloads" permission, survives the popup closing).
 
-(async function betterCanvasMarkdownExport() {
+(async function freezeDryWebpageMarkdownExport() {
   "use strict";
 
   const MIN_ARTICLE_CHARS = 500; // below this, Readability's pick counts as "blank"
@@ -43,7 +43,7 @@
   const INLINE_MAX_BYTES = 8 * 1024 * 1024; // bigger images keep their remote URL
   // Placeholder scheme swapped into <img src> before Turndown runs; the regex in
   // referenceizeImages() below must match this prefix.
-  const TOKEN_PREFIX = "bc-inline-img:";
+  const TOKEN_PREFIX = "fd-inline-img:";
 
   // Readerable classifier regexes (see isProbablyReaderable below). Declared here,
   // before the try block, because the article path calls isProbablyReaderable while
@@ -62,7 +62,7 @@
       typeof Readability !== "function" ||
       typeof TurndownService !== "function" ||
       typeof turndownPluginGfm !== "object" ||
-      typeof BCImageOptimizer !== "object"
+      typeof FDImageOptimizer !== "object"
     ) {
       throw new Error(
         "The vendored Markdown libraries or the shared image optimizer could not be loaded."
@@ -71,7 +71,7 @@
 
     // Rendered sizes must be read off the LIVE document before any cloning —
     // they drive the Markdown-only downscale in the image optimizer.
-    const renderedSizes = BCImageOptimizer.buildRenderedSizeMap(document);
+    const renderedSizes = FDImageOptimizer.buildRenderedSizeMap(document);
 
     // --- 1. Try Readability, but only when the page looks like an article ---
     // isProbablyReaderable keeps Readability away from list/dashboard/app pages
@@ -177,13 +177,13 @@
     return markdown;
   }
 
-  // Replace every `![alt](bc-inline-img:N)` with `![alt][imgN]` and build the
+  // Replace every `![alt](fd-inline-img:N)` with `![alt][imgN]` and build the
   // matching `[imgN]: data:…` definition list, dropping refs Turndown never
   // emitted (e.g. an image that collapsed away with its hidden parent).
   function referenceizeImages(body, imageRefs) {
     const seen = new Set();
     const replaced = body.replace(
-      /\]\(bc-inline-img:(\d+)\)/g,
+      /\]\(fd-inline-img:(\d+)\)/g,
       function (match, num) {
         seen.add(Number(num));
         return "][img" + num + "]";
@@ -286,23 +286,23 @@
         blob = await (await fetch(url.href)).blob();
       } else {
         const response = await chrome.runtime.sendMessage({
-          command: "BC_FETCH_RESOURCE",
+          command: "FD_FETCH_RESOURCE",
           url: url.href,
           pageHost: pageHost
         });
         if (!response || !response.ok || !response.base64) {
           return null;
         }
-        blob = new Blob([BCImageOptimizer.base64ToBytes(response.base64)], {
-          type: BCImageOptimizer.normalizeMime(response.contentType)
+        blob = new Blob([FDImageOptimizer.base64ToBytes(response.base64)], {
+          type: FDImageOptimizer.normalizeMime(response.contentType)
         });
       }
 
-      const originalMime = BCImageOptimizer.normalizeMime(blob.type);
+      const originalMime = FDImageOptimizer.normalizeMime(blob.type);
       if (!originalMime.startsWith("image/")) {
         return null;
       }
-      const optimized = await BCImageOptimizer.optimizeImageBlob(
+      const optimized = await FDImageOptimizer.optimizeImageBlob(
         blob,
         renderedSize || null
       );
@@ -312,12 +312,12 @@
       }
       // FileReader stamps blob.type into the data: URI verbatim; re-wrap if it
       // carries parameters that would break a Markdown link destination.
-      if (BCImageOptimizer.normalizeMime(chosen.type) !== chosen.type) {
+      if (FDImageOptimizer.normalizeMime(chosen.type) !== chosen.type) {
         chosen = new Blob([chosen], {
-          type: BCImageOptimizer.normalizeMime(chosen.type) || originalMime
+          type: FDImageOptimizer.normalizeMime(chosen.type) || originalMime
         });
       }
-      return await BCImageOptimizer.blobToDataUri(chosen);
+      return await FDImageOptimizer.blobToDataUri(chosen);
     } catch (error) {
       return null;
     }
@@ -423,10 +423,10 @@
         twin.setAttribute("src", live.currentSrc);
       }
       if (isRenderedHidden(live, view)) {
-        twin.setAttribute("data-bc-hidden", "");
+        twin.setAttribute("data-fd-hidden", "");
       }
     }
-    for (const node of clone.querySelectorAll("[data-bc-hidden]")) {
+    for (const node of clone.querySelectorAll("[data-fd-hidden]")) {
       node.remove();
     }
     return clone;

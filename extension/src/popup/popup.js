@@ -1,4 +1,4 @@
-// Better Canvas — popup ("menu") logic
+// Freeze-Dry Webpage — popup ("menu") logic
 //
 // Wires the toolbar-button menu. Each action injects a content script into the
 // active tab and reports the result. The injected script does the work AND
@@ -10,19 +10,19 @@
 // runs: the shared image optimizer (src/lib/image-optimizer.js) for freeze-dry,
 // plus the vendored Readability/Turndown libraries for "Export as Markdown".
 // Injections into the same tab land in the same isolated world, where
-// classic-script globals persist across executeScript calls (the dashboard
-// scripts rely on the same behavior), so the action's file groups are injected
-// sequentially and the LAST group's result is the outcome.
+// classic-script globals persist across executeScript calls, so the action's
+// file groups are injected sequentially and the LAST group's result is the
+// outcome.
 
 (function () {
   "use strict";
 
-  var statusEl = document.getElementById("bc-status");
+  var statusEl = document.getElementById("fd-status");
   var busy = false;
 
   var ACTIONS = [
     {
-      buttonId: "bc-freeze-dry",
+      buttonId: "fd-freeze-dry",
       workingText: "Freeze-drying this page…",
       injections: [
         ["src/lib/image-optimizer.js"],
@@ -30,7 +30,7 @@
       ]
     },
     {
-      buttonId: "bc-export-md",
+      buttonId: "fd-export-md",
       workingText: "Converting this page to Markdown…",
       injections: [
         [
@@ -50,7 +50,7 @@
 
   function setStatus(text, kind) {
     statusEl.textContent = text || "";
-    statusEl.className = "bc-status" + (kind ? " is-" + kind : "");
+    statusEl.className = "fd-status" + (kind ? " is-" + kind : "");
   }
 
   function setBusy(value) {

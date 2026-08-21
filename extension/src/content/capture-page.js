@@ -1,4 +1,4 @@
-// Better Canvas — freeze-dry capture (runs in the page context)
+// Freeze-Dry Webpage — freeze-dry capture (runs in the page context)
 //
 // Injected on demand into the active tab to serialize the LIVE DOM into one
 // self-contained static .html via the vendored WebMemex freeze-dry bundle, then
@@ -6,7 +6,7 @@
 // data: URIs and scripts are stripped, so the saved page opens offline in any
 // browser with no network and no JavaScript. Eligible <img>/<picture> jpeg/png
 // images are re-encoded as webp at natural size on the way in (shared
-// BCImageOptimizer, mirroring Allume) when that saves enough bytes.
+// FDImageOptimizer, mirroring Allume) when that saves enough bytes.
 //
 // Because scripts are stripped, the saved DOM must already carry the page's
 // current visual state. freeze-dry serializes each <style> by its text, so rules
@@ -27,11 +27,11 @@
 // blob download needs no "downloads" permission and keeps working even if the
 // popup is closed before the (possibly slow) capture finishes.
 
-(async function betterCanvasFreezeDryCapture() {
+(async function freezeDryWebpageCapture() {
   "use strict";
 
   const FREEZE_DRY_VERSION = "freeze-dry@1.0.0";
-  const CAPTURE_META_NAME = "better-canvas-capture";
+  const CAPTURE_META_NAME = "freezedry-webpage-capture";
   const FREEZE_DRY_TIMEOUT_MS = 30000; // freeze-dry's own crawl budget
   const HARD_DEADLINE_MS = 90000; // backstop: one dead sub-resource must not hang forever
 
@@ -60,8 +60,8 @@
   // lib is missing (this script injected on its own), captures simply skip
   // the optimization.
   const imageOptimizer =
-    typeof BCImageOptimizer === "object" && BCImageOptimizer !== null
-      ? BCImageOptimizer
+    typeof FDImageOptimizer === "object" && FDImageOptimizer !== null
+      ? FDImageOptimizer
       : null;
   const optimizableImageUrls = imageOptimizer
     ? imageOptimizer.buildEligibleImageUrlSet(document)
@@ -229,7 +229,7 @@
     }
 
     const response = await chrome.runtime.sendMessage({
-      command: "BC_FETCH_RESOURCE",
+      command: "FD_FETCH_RESOURCE",
       url: url.href,
       pageHost: pageHost
     });

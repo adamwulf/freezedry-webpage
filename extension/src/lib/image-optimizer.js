@@ -1,4 +1,4 @@
-// Better Canvas — shared image optimizer (classic script, page context)
+// Freeze-Dry Webpage — shared image optimizer (classic script, page context)
 //
 // Mirrors the image re-encoding pipeline of the Allume browser extension
 // (muse-ios/BrowserExtension/src/content/capture-page.js), so freeze-dry
@@ -30,9 +30,9 @@
 // and the Markdown export only ever walks <img> elements.
 //
 // Injected by the popup ahead of the content scripts that use it; defines the
-// BCImageOptimizer global in the extension's isolated world.
+// FDImageOptimizer global in the extension's isolated world.
 
-var BCImageOptimizer = (function () {
+var FDImageOptimizer = (function () {
   "use strict";
 
   // Constants mirrored from Allume's capture-page.js.

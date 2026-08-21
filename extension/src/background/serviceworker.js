@@ -1,4 +1,4 @@
-// Better Canvas — service worker (Manifest V3)
+// Freeze-Dry Webpage — service worker (Manifest V3)
 //
 // Sole job: proxy cross-origin sub-resource fetches for the freeze-dry capture
 // and the Markdown export's image inlining.
@@ -15,13 +15,13 @@
 
 "use strict";
 
-console.log("[BetterCanvas] service worker loaded");
+console.log("[FreezeDry] service worker loaded");
 
 var MAX_RESOURCE_BYTES = 32 * 1024 * 1024; // 32 MB per sub-resource
 var FETCH_TIMEOUT_MS = 30000;
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-  if (!message || message.command !== "BC_FETCH_RESOURCE") {
+  if (!message || message.command !== "FD_FETCH_RESOURCE") {
     return false;
   }
   fetchResource(message.url, message.pageHost)
@@ -58,7 +58,8 @@ async function fetchResource(rawUrl, pageHost) {
   //      the post-redirect check can run, so a public->internal 3xx still makes a
   //      blind GET; only inlining the response is blocked. (redirect: "manual"
   //      cannot read the cross-origin Location to validate hops, and redirect:
-  //      "error" would drop legitimate redirected resources like Canvas file URLs.)
+  //      "error" would drop legitimate redirected resources such as
+  //      authenticated file-download URLs.)
   var pageIsInternal = isInternalHost(pageHost);
   if (isInternalHost(url.hostname) && !pageIsInternal) {
     throw new Error("Refusing to fetch internal host: " + url.hostname);
@@ -72,7 +73,7 @@ async function fetchResource(rawUrl, pageHost) {
     var response = await fetch(url.href, {
       cache: "force-cache",
       // "include" so resources behind the user's own session (logged-in images,
-      // Canvas file redirects) inline correctly. The SSRF guard keeps this
+      // authenticated file redirects) inline correctly. The SSRF guard keeps this
       // credentialed fetch away from internal hosts.
       credentials: "include",
       redirect: "follow",

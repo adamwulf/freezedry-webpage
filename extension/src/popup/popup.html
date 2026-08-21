@@ -3,33 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Better Canvas</title>
+  <title>Freeze-Dry Webpage</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div class="bc-popup">
-    <header class="bc-popup-head">
-      <span class="bc-popup-title">Better Canvas</span>
+  <div class="fd-popup">
+    <header class="fd-popup-head">
+      <span class="fd-popup-title">Freeze-Dry Webpage</span>
     </header>
 
-    <nav class="bc-menu">
-      <button type="button" id="bc-freeze-dry" class="bc-menu-item">
-        <span class="bc-menu-icon" aria-hidden="true">🧊</span>
-        <span class="bc-menu-text">
-          <span class="bc-menu-label">Freeze-dry this page</span>
-          <span class="bc-menu-desc">Save a self-contained .html snapshot</span>
+    <nav class="fd-menu">
+      <button type="button" id="fd-freeze-dry" class="fd-menu-item">
+        <span class="fd-menu-icon" aria-hidden="true">🧊</span>
+        <span class="fd-menu-text">
+          <span class="fd-menu-label">Freeze-dry this page</span>
+          <span class="fd-menu-desc">Save a self-contained .html snapshot</span>
         </span>
       </button>
-      <button type="button" id="bc-export-md" class="bc-menu-item">
-        <span class="bc-menu-icon" aria-hidden="true">📝</span>
-        <span class="bc-menu-text">
-          <span class="bc-menu-label">Export as Markdown</span>
-          <span class="bc-menu-desc">Save the readable article as a .md file</span>
+      <button type="button" id="fd-export-md" class="fd-menu-item">
+        <span class="fd-menu-icon" aria-hidden="true">📝</span>
+        <span class="fd-menu-text">
+          <span class="fd-menu-label">Export as Markdown</span>
+          <span class="fd-menu-desc">Save the readable article as a .md file</span>
         </span>
       </button>
     </nav>
 
-    <p class="bc-status" id="bc-status" role="status" aria-live="polite"></p>
+    <p class="fd-status" id="fd-status" role="status" aria-live="polite"></p>
   </div>
 
   <script src="popup.js"></script>
