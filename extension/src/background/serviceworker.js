@@ -744,18 +744,12 @@ async function exportTabAsPng(tabId) {
 // Runs while the debugger is attached. Resolves with the PNG as a list of
 // independently decodable base64 strings plus an optional user-facing caveat.
 async function captureTabAsPng(target) {
-  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
-  var size = metrics && (metrics.cssContentSize || metrics.contentSize);
-  if (!size || !size.width || !size.height) {
-    throw new Error("The page size could not be measured.");
-  }
-  var widthPx = Math.ceil(size.width);
-  var heightPx = Math.ceil(size.height);
-
   // Pin the device scale factor to 1 so one CSS px is one image px. Without
   // this, a HiDPI display doubles both image dimensions, which quadruples
   // memory and halves the page size at which the surface cap bites. Width and
-  // height 0 mean "keep the current viewport size". The debugger detach in the
+  // height 0 mean "keep the current viewport size". Pinned BEFORE measuring:
+  // resolution media queries can change the layout, so the measurement must
+  // see the same layout the capture renders. The debugger detach in the
   // caller clears the override even if this function throws.
   await chrome.debugger.sendCommand(target, "Emulation.setDeviceMetricsOverride", {
     width: 0,
@@ -764,8 +758,17 @@ async function captureTabAsPng(target) {
     mobile: false
   });
 
+  var widthPx;
+  var heightPx;
   var shot;
   try {
+    // Same moving target the PDF export handles: the pre-scroll pass can wake
+    // lazy widgets that insert content seconds after it ends. Measure when the
+    // size holds still, or the clip crops that late content.
+    var size = await waitForStableLayoutSize(target);
+    widthPx = Math.ceil(size.width);
+    heightPx = Math.ceil(size.height);
+
     shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,
