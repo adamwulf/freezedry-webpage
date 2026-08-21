@@ -1,18 +1,22 @@
 // Freeze-Dry Webpage — popup ("menu") logic
 //
-// Wires the toolbar-button menu. Each action injects a content script into the
-// active tab and reports the result. The injected script does the work AND
-// triggers the download itself (in the page), so the save still completes even
-// if this popup is closed first; the status shown here is a best-effort
+// Wires the toolbar-button menu. Each action runs against the active tab and
+// resolves with a result object ({ ok, filename, bytes, ... }). The download
+// always starts in the page, not here, so the save still completes even if
+// this popup is closed first; the status shown here is a best-effort
 // confirmation while the popup remains open.
 //
-// Both actions need helper classic scripts in the tab before their own script
-// runs: the shared image optimizer (src/lib/image-optimizer.js) for freeze-dry,
-// plus the vendored Readability/Turndown libraries for "Export as Markdown".
-// Injections into the same tab land in the same isolated world, where
-// classic-script globals persist across executeScript calls, so the action's
-// file groups are injected sequentially and the LAST group's result is the
-// outcome.
+// The freeze-dry and Markdown actions inject content scripts. Both need helper
+// classic scripts in the tab before their own script runs: the shared image
+// optimizer (src/lib/image-optimizer.js) for freeze-dry, plus the vendored
+// Readability/Turndown libraries for "Export as Markdown". Injections into the
+// same tab land in the same isolated world, where classic-script globals
+// persist across executeScript calls, so the action's file groups are injected
+// sequentially and the LAST group's result is the outcome.
+//
+// The PDF action instead messages the service worker: only the worker can use
+// the chrome.debugger API that Page.printToPDF needs. See the PDF export
+// section in src/background/serviceworker.js.
 
 (function () {
   "use strict";
@@ -24,23 +28,41 @@
     {
       buttonId: "fd-freeze-dry",
       workingText: "Freeze-drying this page…",
-      injections: [
-        ["src/lib/image-optimizer.js"],
-        ["src/content/capture-page.js"]
-      ]
+      run: function (tab) {
+        return runInjections(tab.id, [
+          ["src/lib/image-optimizer.js"],
+          ["src/content/capture-page.js"]
+        ]);
+      }
     },
     {
       buttonId: "fd-export-md",
       workingText: "Converting this page to Markdown…",
-      injections: [
-        [
-          "src/vendor/readability.js",
-          "src/vendor/turndown.js",
-          "src/vendor/turndown-plugin-gfm.js",
-          "src/lib/image-optimizer.js"
-        ],
-        ["src/content/export-markdown.js"]
-      ]
+      run: function (tab) {
+        return runInjections(tab.id, [
+          [
+            "src/vendor/readability.js",
+            "src/vendor/turndown.js",
+            "src/vendor/turndown-plugin-gfm.js",
+            "src/lib/image-optimizer.js"
+          ],
+          ["src/content/export-markdown.js"]
+        ]);
+      }
+    },
+    {
+      buttonId: "fd-export-pdf",
+      workingText: "Rendering this page as a PDF…",
+      run: function (tab) {
+        // The service worker owns this action: content scripts cannot use the
+        // chrome.debugger API that Page.printToPDF needs. The worker also
+        // starts the download from the page itself, so the export completes
+        // even if this popup closes before it finishes.
+        return chrome.runtime.sendMessage({
+          command: "FD_EXPORT_PDF",
+          tabId: tab.id
+        });
+      }
     }
   ];
 
@@ -133,9 +155,9 @@
   }
 
   // Inject each file group in order into the same tab; resolve with the LAST
-  // group's results (the action's own script — vendor groups only define
+  // group's first result (the action's own script — vendor groups only define
   // globals for it).
-  function injectSequentially(tabId, injections) {
+  function runInjections(tabId, injections) {
     var chain = Promise.resolve(null);
     injections.forEach(function (files) {
       chain = chain.then(function () {
@@ -145,7 +167,9 @@
         });
       });
     });
-    return chain;
+    return chain.then(function (results) {
+      return results && results[0] ? results[0].result : null;
+    });
   }
 
   function runAction(action) {
@@ -166,12 +190,11 @@
           friendly.friendly = true;
           throw friendly;
         }
-        return injectSequentially(tab.id, action.injections);
+        return action.run(tab);
       })
-      .then(function (results) {
-        var result = results && results[0] ? results[0].result : null;
+      .then(function (result) {
         // Errors thrown from here are real capture results — their messages come
-        // from the injected script and should be shown verbatim, not rewritten
+        // from the action itself and should be shown verbatim, not rewritten
         // below.
         var captured;
         if (!result) {
@@ -183,7 +206,13 @@
           captured.captured = true;
           throw captured;
         }
-        setStatus(describeResult(result), "ok");
+        var text = describeResult(result);
+        // The PDF export can attach a caveat (e.g. the page is taller than
+        // Acrobat's page-size limit).
+        if (result.warning) {
+          text += " — " + result.warning;
+        }
+        setStatus(text, "ok");
       })
       .catch(function (error) {
         var message = error && error.message ? error.message : String(error);

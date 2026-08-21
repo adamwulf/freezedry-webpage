@@ -1,17 +1,24 @@
 // Freeze-Dry Webpage — service worker (Manifest V3)
 //
-// Two jobs: proxy cross-origin sub-resource fetches for the freeze-dry capture
-// and the Markdown export's image inlining, and keep the toolbar icon matched
-// to the browser's light or dark color scheme (see the section at the bottom).
+// Three jobs:
 //
-// A content script running in the page cannot read cross-origin sub-resources
-// (images, fonts, stylesheets on CDNs) — CORS blocks the response body. This
-// worker fetches them instead: its request carries the extension's identity and
-// host permission (<all_urls>), so CORS does not apply, and it returns the bytes
-// base64-encoded for the page to rebuild into a Blob. Without this proxy, cross-
-// origin fonts and images silently drop out of the saved page.
+//   1. FD_FETCH_RESOURCE — proxy cross-origin sub-resource fetches for the
+//      freeze-dry capture and the Markdown export's image inlining.
+//      A content script running in the page cannot read cross-origin
+//      sub-resources (images, fonts, stylesheets on CDNs) — CORS blocks the
+//      response body. This worker fetches them instead: its request carries
+//      the extension's identity and host permission (<all_urls>), so CORS does
+//      not apply, and it returns the bytes base64-encoded for the page to
+//      rebuild into a Blob. Without this proxy, cross-origin fonts and images
+//      silently drop out of the saved page.
 //
-// The worker can be torn down when idle and restarted on the next message; this
+//   2. FD_EXPORT_PDF — render the tab as ONE large single-page PDF over the
+//      chrome.debugger API. See the "PDF export" section below.
+//
+//   3. FD_COLOR_SCHEME — keep the toolbar icon matched to the browser's light
+//      or dark color scheme (see the theme-icon section at the bottom).
+//
+// The worker can be torn down when idle and restarted on the next message; the
 // listener re-registers on every cold load, so no persistent state is required.
 
 "use strict";
@@ -22,21 +29,48 @@ var MAX_RESOURCE_BYTES = 32 * 1024 * 1024; // 32 MB per sub-resource
 var FETCH_TIMEOUT_MS = 30000;
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-  if (!message || message.command !== "FD_FETCH_RESOURCE") {
+  if (!message) {
     return false;
   }
-  fetchResource(message.url, message.pageHost)
-    .then(function (resource) {
-      sendResponse({ ok: true, ...resource });
-    })
-    .catch(function (error) {
-      sendResponse({
-        ok: false,
-        error: error instanceof Error ? error.message : String(error)
+  if (message.command === "FD_FETCH_RESOURCE") {
+    fetchResource(message.url, message.pageHost)
+      .then(function (resource) {
+        sendResponse({ ok: true, ...resource });
+      })
+      .catch(function (error) {
+        sendResponse({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error)
+        });
       });
-    });
-  return true; // keep the message channel open for the async sendResponse
+    return true; // keep the message channel open for the async sendResponse
+  }
+  if (message.command === "FD_EXPORT_PDF") {
+    exportTabAsPdf(message.tabId)
+      .then(function (result) {
+        respondIfPossible(sendResponse, result);
+      })
+      .catch(function (error) {
+        respondIfPossible(sendResponse, {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      });
+    return true; // keep the message channel open for the async sendResponse
+  }
+  return false;
 });
+
+// The popup that asked may already be closed when the export finishes. That is
+// fine — the download starts in the page, not in the popup — so a dead reply
+// channel must not surface as an error.
+function respondIfPossible(sendResponse, payload) {
+  try {
+    sendResponse(payload);
+  } catch (error) {
+    // popup gone; nothing is listening
+  }
+}
 
 async function fetchResource(rawUrl, pageHost) {
   var url = new URL(rawUrl);
@@ -348,3 +382,326 @@ async function ensureThemeWatcher() {
 }
 
 ensureThemeWatcher();
+
+// --- PDF export -------------------------------------------------------------
+//
+// "Export as PDF" renders the tab as ONE PDF page with the full page
+// dimensions — not the Letter/A4 pagination the print dialog forces. Only the
+// DevTools protocol exposes a custom paper size, and only this worker can use
+// chrome.debugger, so the flow lives here:
+//
+//   1. Inject a pre-scroll pass so scroll-triggered lazy content is loaded.
+//   2. Attach chrome.debugger to the tab (Chrome shows its debug banner).
+//   3. Measure the full page with Page.getLayoutMetrics.
+//   4. Emulate "screen" media, so the PDF shows the page as the user sees it —
+//      print stylesheets often hide or re-flow content.
+//   5. Call Page.printToPDF with paper size == page size and zero margins.
+//      Equal sizes give exactly one page, with vector text that stays
+//      selectable and searchable.
+//   6. Read the result out through IO.read, then detach (the banner goes away).
+//   7. Hand the bytes to the page and start the download there — the same
+//      pattern as the other two actions (URL.createObjectURL does not exist in
+//      a service worker, and an in-page download needs no "downloads"
+//      permission).
+//
+// The bytes travel to the page base64-encoded over several executeScript calls
+// (one call's serialized args must stay well under Chrome's ~64 MB message
+// cap). Injections into the same tab share one isolated world, where globals
+// persist across calls, so the in-page saver accumulates batches in a global
+// until the final call assembles the Blob.
+
+var DEBUGGER_PROTOCOL_VERSION = "1.3";
+var CSS_PX_PER_INCH = 96; // the CSS reference pixel; printToPDF paper sizes are in inches
+var PDF_DEADLINE_MS = 90000; // matches the freeze-dry hard deadline
+var PDF_READ_CHUNK_BYTES = 1024 * 1024; // one IO.read call per MB
+var MAX_PDF_BYTES = 128 * 1024 * 1024; // backstop against out-of-memory tabs
+var PDF_DELIVERY_BATCH_BASE64_CHARS = 16 * 1024 * 1024; // ~12 MB of PDF per executeScript call
+var ACROBAT_MAX_PAGE_PX = 200 * CSS_PX_PER_INCH; // Acrobat refuses pages over 200 x 200 in
+
+async function exportTabAsPdf(tabId) {
+  if (typeof tabId !== "number") {
+    throw new Error("No tab to export.");
+  }
+  var tab = await chrome.tabs.get(tabId);
+  var filename = makePdfFilename(tab && tab.title, safeHostname(tab && tab.url));
+
+  // Walk the page once so lazy images below the fold start loading before the
+  // print. Best-effort: if the injection fails, the print still runs.
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: tabId },
+      func: preScrollForLazyContent
+    });
+  } catch (error) {
+    // non-fatal
+  }
+
+  var target = { tabId: tabId };
+  await attachDebugger(target);
+  var printed;
+  try {
+    printed = await withDeadline(
+      printTabToPdf(target),
+      PDF_DEADLINE_MS,
+      "The PDF render took longer than " + PDF_DEADLINE_MS / 1000 + " s."
+    );
+  } finally {
+    // Always detach: this removes the debug banner and resets the emulated
+    // media. A detach error (tab closed, deadline hit mid-command) is moot.
+    try {
+      await chrome.debugger.detach(target);
+    } catch (error) {
+      // already detached — ignore
+    }
+  }
+
+  var result = await deliverPdfToPage(tabId, printed.base64Chunks, filename);
+  if (printed.warning) {
+    result.warning = printed.warning;
+  }
+  return result;
+}
+
+async function attachDebugger(target) {
+  try {
+    await chrome.debugger.attach(target, DEBUGGER_PROTOCOL_VERSION);
+  } catch (error) {
+    var message = error && error.message ? error.message : String(error);
+    if (/already attached/i.test(message)) {
+      throw new Error(
+        "Another debugger (usually DevTools) is attached to this tab. Close it and try again."
+      );
+    }
+    throw new Error("Could not attach to this tab: " + message);
+  }
+}
+
+// Runs while the debugger is attached. Resolves with the PDF as a list of
+// independent base64 strings plus an optional user-facing caveat.
+async function printTabToPdf(target) {
+  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
+  var size = metrics && (metrics.cssContentSize || metrics.contentSize);
+  if (!size || !size.width || !size.height) {
+    throw new Error("The page size could not be measured.");
+  }
+  // +1 px of paper beyond the content: float rounding must never spill a
+  // second, near-empty PDF page.
+  var widthPx = Math.ceil(size.width) + 1;
+  var heightPx = Math.ceil(size.height) + 1;
+
+  await chrome.debugger.sendCommand(target, "Emulation.setEmulatedMedia", {
+    media: "screen"
+  });
+
+  var printed = await chrome.debugger.sendCommand(target, "Page.printToPDF", {
+    printBackground: true,
+    preferCSSPageSize: false,
+    scale: 1,
+    marginTop: 0,
+    marginBottom: 0,
+    marginLeft: 0,
+    marginRight: 0,
+    paperWidth: widthPx / CSS_PX_PER_INCH,
+    paperHeight: heightPx / CSS_PX_PER_INCH,
+    transferMode: "ReturnAsStream"
+  });
+
+  var base64Chunks = printed.stream
+    ? await readStreamAsBase64Chunks(target, printed.stream)
+    : [printed.data];
+
+  return {
+    base64Chunks: base64Chunks,
+    warning:
+      heightPx > ACROBAT_MAX_PAGE_PX
+        ? "the page is taller than Acrobat's 200 in limit; open the file in Chrome, Firefox, or Preview"
+        : ""
+  };
+}
+
+// Drain a printToPDF result stream. Each IO.read answer is its OWN complete
+// base64 string — the strings must be decoded one by one, never concatenated
+// as text.
+async function readStreamAsBase64Chunks(target, handle) {
+  var chunks = [];
+  var totalBytes = 0;
+  for (;;) {
+    var piece = await chrome.debugger.sendCommand(target, "IO.read", {
+      handle: handle,
+      size: PDF_READ_CHUNK_BYTES
+    });
+    if (piece.data) {
+      var chunk = piece.base64Encoded ? piece.data : btoa(piece.data);
+      chunks.push(chunk);
+      totalBytes += Math.floor(chunk.length * 3 / 4);
+      if (totalBytes > MAX_PDF_BYTES) {
+        throw new Error(
+          "The PDF is larger than " + MAX_PDF_BYTES / (1024 * 1024) + " MB."
+        );
+      }
+    }
+    if (piece.eof) {
+      break;
+    }
+  }
+  try {
+    await chrome.debugger.sendCommand(target, "IO.close", { handle: handle });
+  } catch (error) {
+    // the stream is already gone — ignore
+  }
+  return chunks;
+}
+
+// Move the base64 chunks into the tab in bounded batches, then let the final
+// injected call assemble the Blob and start the download.
+async function deliverPdfToPage(tabId, base64Chunks, filename) {
+  await runSaverStep(tabId, beginPdfDelivery, []);
+  var batch = [];
+  var batchChars = 0;
+  for (var i = 0; i < base64Chunks.length; i += 1) {
+    batch.push(base64Chunks[i]);
+    batchChars += base64Chunks[i].length;
+    if (batchChars >= PDF_DELIVERY_BATCH_BASE64_CHARS) {
+      await runSaverStep(tabId, appendPdfChunks, [batch]);
+      batch = [];
+      batchChars = 0;
+    }
+  }
+  if (batch.length) {
+    await runSaverStep(tabId, appendPdfChunks, [batch]);
+  }
+  return runSaverStep(tabId, finishPdfDelivery, [filename]);
+}
+
+async function runSaverStep(tabId, func, args) {
+  var injections = await chrome.scripting.executeScript({
+    target: { tabId: tabId },
+    func: func,
+    args: args
+  });
+  var result = injections && injections[0] ? injections[0].result : null;
+  if (!result || !result.ok) {
+    throw new Error(
+      (result && result.error) || "The PDF could not be saved in the page."
+    );
+  }
+  return result;
+}
+
+// Runs IN THE PAGE (injected). Walks the viewport down the page once so
+// scroll-triggered lazy content (images, embeds) starts to load, then restores
+// the scroll position. Capped, so an infinite-scroll page cannot walk forever.
+function preScrollForLazyContent() {
+  var MAX_STEPS = 40;
+  var STEP_DELAY_MS = 120;
+  var SETTLE_MS = 350;
+  var originalX = window.scrollX;
+  var originalY = window.scrollY;
+  var step = Math.max(200, window.innerHeight);
+  var scroller = document.scrollingElement || document.documentElement;
+  function wait(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+  return (async function () {
+    for (
+      var i = 0, y = 0;
+      i < MAX_STEPS && y < scroller.scrollHeight;
+      i += 1, y += step
+    ) {
+      window.scrollTo(0, y);
+      await wait(STEP_DELAY_MS);
+    }
+    window.scrollTo(originalX, originalY);
+    await wait(SETTLE_MS);
+    return { ok: true };
+  })();
+}
+
+// Runs IN THE PAGE (injected). Prepares the chunk accumulator in the isolated
+// world, where it persists across the executeScript calls that follow.
+function beginPdfDelivery() {
+  window.__fdPdfBase64Chunks = [];
+  return { ok: true };
+}
+
+// Runs IN THE PAGE (injected). Adds one batch of base64 chunks.
+function appendPdfChunks(chunkBatch) {
+  if (!window.__fdPdfBase64Chunks) {
+    return { ok: false, error: "The PDF delivery was interrupted." };
+  }
+  Array.prototype.push.apply(window.__fdPdfBase64Chunks, chunkBatch);
+  return { ok: true };
+}
+
+// Runs IN THE PAGE (injected). Decodes every chunk, assembles the Blob, and
+// starts the download via a throwaway <a download> — the same pattern the
+// freeze-dry and Markdown actions use.
+function finishPdfDelivery(filename) {
+  try {
+    var base64Chunks = window.__fdPdfBase64Chunks;
+    delete window.__fdPdfBase64Chunks;
+    if (!base64Chunks || !base64Chunks.length) {
+      return { ok: false, error: "The PDF delivery was interrupted." };
+    }
+    var parts = [];
+    for (var i = 0; i < base64Chunks.length; i += 1) {
+      var binary = atob(base64Chunks[i]);
+      var bytes = new Uint8Array(binary.length);
+      for (var j = 0; j < binary.length; j += 1) {
+        bytes[j] = binary.charCodeAt(j);
+      }
+      parts.push(bytes);
+    }
+    var blob = new Blob(parts, { type: "application/pdf" });
+    var url = URL.createObjectURL(blob);
+    var anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    anchor.style.display = "none";
+    (document.body || document.documentElement).appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    // Give the browser a moment to start the download before releasing the URL.
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 60000);
+    return { ok: true, filename: filename, bytes: blob.size };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error)
+    };
+  }
+}
+
+// Mirrors makeFilename in capture-page.js (same sanitization), with a .pdf
+// extension.
+function makePdfFilename(title, hostname) {
+  var base = (title || hostname || "saved-page")
+    .normalize("NFKC")
+    .replace(/[<>:"/\\|?* -]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/g, "")
+    .slice(0, 120);
+  return (base || "saved-page") + ".pdf";
+}
+
+// Reject after ms. The caller's finally-detach then kills the debugger
+// session, which aborts whatever command was still in flight; that late loser
+// of the race must not surface as an unhandled rejection.
+function withDeadline(promise, ms, message) {
+  var timer;
+  var timeout = new Promise(function (resolve, reject) {
+    timer = setTimeout(function () {
+      reject(new Error(message));
+    }, ms);
+  });
+  promise.catch(function () {}); // swallow the post-deadline rejection
+  return Promise.race([promise, timeout]).finally(function () {
+    clearTimeout(timer);
+  });
+}
