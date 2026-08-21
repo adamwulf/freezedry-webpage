@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A Chrome extension (Manifest V3) that saves the current page in four formats: a self-contained freeze-dried `.html`, a Markdown `.md`, a single-page `.pdf`, and a full-page `.png`. Chrome-only. The feature set moved here from the Better Canvas (Rice) extension so that one can stay Canvas-only.
+
+## Development
+
+There is no build step, no package.json, no lint, and no test suite. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`.
+
+To test a change:
+
+1. First time only: open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and select the `extension/` folder.
+2. After each edit, click the reload button for the extension on `chrome://extensions`.
+3. Click the toolbar button on a real page and run the affected action. The popup status line shows the result or the error.
+
+Debug output: the service worker logs with the `[FreezeDry]` prefix (open its console from the "service worker" link on `chrome://extensions`). Content-script errors appear in the page's own DevTools console. Caution: the PDF and PNG exports fail while DevTools is attached to the tab — close DevTools before you run them.
+
+## Architecture
+
+One entry point: the popup (`extension/src/popup/popup.js`) checks the active tab, then sends each of the four actions down one of two paths.
+
+**Content-script path (freeze-dry HTML, Markdown).** The popup injects file groups in sequence with `chrome.scripting.executeScript` into the tab's isolated world: helper classic scripts first (they define the globals `FDImageOptimizer`, `Readability`, `TurndownService`, `turndownPluginGfm`), then the action script (`content/capture-page.js` or `content/export-markdown.js`). Each action script is one self-invoking async IIFE; its completion value is the result object the popup awaits.
+
+**Service-worker path (PDF, PNG).** The popup sends `FD_EXPORT_PDF` / `FD_EXPORT_PNG` to `extension/src/background/serviceworker.js`. Only the worker can use `chrome.debugger`, which `Page.printToPDF` and `Page.captureScreenshot` require. The two exports share the measurement, pre-scroll, delivery, and saver helpers (the "shared export delivery" section of the worker).
+
+Rules that hold across all four actions:
+
+- The download always starts in the page (an injected saver plus a blob URL) — never in the popup or the worker. This keeps an export alive after the popup closes and avoids the `downloads` permission. Do not move download logic out of the page.
+- Every action resolves with `{ ok, filename, bytes, mode?, warning?, error? }`. The popup renders that object. Keep new results in this shape.
+- Content scripts cannot read cross-origin sub-resources (CORS). They message the worker (`FD_FETCH_RESOURCE`), which fetches with the `<all_urls>` host permission and returns base64 bytes. The worker's SSRF guard is deliberately lexical (name-based); this limit is accepted — keep the guard as-is.
+
+Worker message protocol (`chrome.runtime.onMessage`): `FD_FETCH_RESOURCE`, `FD_EXPORT_PDF`, `FD_EXPORT_PNG`, and `FD_COLOR_SCHEME`. The last one comes from the offscreen document (`extension/src/offscreen/`), which watches `prefers-color-scheme` because service workers have no `matchMedia`; the worker swaps the toolbar icon to match the light or dark toolbar.
+
+Vendored libraries (`extension/src/vendor/` — read its README before you touch them):
+
+- `freeze-dry.js` is an ES module loaded with `import(chrome.runtime.getURL("src/vendor/freeze-dry.js"))`. The path is hard-coded in `capture-page.js` and must stay listed under `web_accessible_resources` in `manifest.json` — change both together or neither. Its first lines are a required `process` shim; re-prepend the shim if you replace the bundle.
+- `readability.js`, `turndown.js`, and `turndown-plugin-gfm.js` are classic scripts (plain globals) that the popup injects; they need no `web_accessible_resources` entry.
+
+Image optimization (`extension/src/lib/image-optimizer.js`): the shared `FDImageOptimizer` global mirrors the Allume extension's pipeline (jpeg/png re-encode to webp at 0.82, kept only when it saves enough bytes). One deliberate divergence: the Markdown export may downscale an image to its rendered size; freeze-dry must never resize, because intrinsic raster size participates in layout when the archived page reloads.
+
+## Conventions
+
+- Operational limits are named constants at the top of each file or section (`MAX_EXPORT_BYTES`, `MAX_CAPTURE_PX`, `EXPORT_DEADLINE_MS`, `MIN_ARTICLE_CHARS`, …). Change the constant, not scattered literals.
+- `README.md` is the primary documentation, and its "Known limits" section is the authoritative list of accepted limitations. When a change adds or removes a feature, a permission, or a limit, update the README in the same commit.
+- File-top comments explain why each design decision holds (for example, why downloads start in the page). Keep them accurate when behavior changes.
