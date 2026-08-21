@@ -5,6 +5,7 @@
   "description": "Save any webpage as a self-contained .html freeze-dry snapshot, or export it as a readable Markdown file.",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
@@ -13,6 +14,7 @@
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
@@ -20,7 +22,7 @@
   "background": {
     "service_worker": "src/background/serviceworker.js"
   },
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [
     {

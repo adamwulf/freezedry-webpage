@@ -39,14 +39,22 @@ are committed as-is (see `extension/src/vendor/README.md`).
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
-- `extension/src/background/serviceworker.js` — the cross-origin fetch proxy.
-  Content scripts cannot read cross-origin sub-resources (CORS), so the worker
-  fetches them with the extension's host permission and returns base64 bytes.
-  It answers one message, `command: "FD_FETCH_RESOURCE"`, and has an SSRF
-  guard that refuses internal / loopback / link-local hosts.
+- `extension/src/background/serviceworker.js` — the cross-origin fetch proxy
+  and the toolbar-icon switcher. Content scripts cannot read cross-origin
+  sub-resources (CORS), so the worker fetches them with the extension's host
+  permission and returns base64 bytes. It answers two messages:
+  `command: "FD_FETCH_RESOURCE"` (with an SSRF guard that refuses internal /
+  loopback / link-local hosts) and `command: "FD_COLOR_SCHEME"` (swap the
+  action icon).
+- `extension/src/offscreen/` — a minimal offscreen document that watches
+  `prefers-color-scheme` and reports changes to the service worker. Service
+  workers have no `matchMedia`, and stable Chrome cannot declare per-theme
+  action icons in the manifest, so this document is the supported workaround.
 - `extension/src/vendor/` — vendored freeze-dry, Readability, Turndown, and
   turndown-plugin-gfm bundles.
-- `extension/icons/` — toolbar icons.
+- `extension/icons/` — toolbar icons. Two sets from the same box glyph:
+  black (`iconNN.png`, for the light toolbar) and white
+  (`iconNN-white.png`, for the dark toolbar), each in 16/32/48/128.
 
 ### Hard-coded path
 
@@ -61,6 +69,8 @@ manifest together.
 - `background.service_worker` — the fetch proxy.
 - `permissions: ["activeTab", "scripting"]` — inject the content scripts from
   the popup.
+- `permissions: ["offscreen"]` — create the color-scheme watcher document
+  that keeps the toolbar icon visible on light and dark toolbars.
 - `host_permissions: ["<all_urls>"]` — the worker fetches sub-resources on any
   host to inline them.
 - `web_accessible_resources` for `src/vendor/freeze-dry.js` only — the one
@@ -81,3 +91,7 @@ manifest together.
 - The SSRF guard in the service worker is lexical (name-based); a public DNS
   name that resolves to an internal IP can pass the name check. This limit is
   accepted; keep the guard as-is.
+- The toolbar icon follows `prefers-color-scheme` (the OS / browser
+  appearance setting). A custom Chrome theme whose toolbar color disagrees
+  with that setting can still get the low-contrast icon variant. The
+  `chrome://extensions` page always shows the manifest icons.
