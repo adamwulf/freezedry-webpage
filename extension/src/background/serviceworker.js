@@ -621,6 +621,21 @@ async function measureCssContentSize(target) {
   return size;
 }
 
+// Read the live CSS layout viewport — the width and height the page lays out
+// against, in CSS px. Call it with no device-metrics override active so it
+// reflects the real viewport the user sees; the PNG capture then pins these
+// values so pinning the scale factor cannot widen the layout. clientWidth and
+// clientHeight already exclude a classic scrollbar, so re-pinning them does not
+// itself shift the width.
+async function measureCssLayoutViewport(target) {
+  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
+  var viewport = metrics && (metrics.cssLayoutViewport || metrics.layoutViewport);
+  if (!viewport || !viewport.clientWidth || !viewport.clientHeight) {
+    throw new Error("The page viewport could not be measured.");
+  }
+  return { width: viewport.clientWidth, height: viewport.clientHeight };
+}
+
 // How many pages did the print produce? Chrome writes the PDF page tree
 // ("/Type /Pages ... /Count N") after the per-page objects, near the end of
 // the file, so a backward walk over the trailing chunks finds it without
@@ -746,14 +761,23 @@ async function exportTabAsPng(tabId) {
 async function captureTabAsPng(target) {
   // Pin the device scale factor to 1 so one CSS px is one image px. Without
   // this, a HiDPI display doubles both image dimensions, which quadruples
-  // memory and halves the page size at which the surface cap bites. Width and
-  // height 0 mean "keep the current viewport size". Pinned BEFORE measuring:
-  // resolution media queries can change the layout, so the measurement must
-  // see the same layout the capture renders. The debugger detach in the
-  // caller clears the override even if this function throws.
+  // memory and halves the page size at which the surface cap bites.
+  //
+  // Pin the viewport to the tab's CURRENT CSS size too — do NOT send width and
+  // height 0 ("keep current"). On a HiDPI display, 0 keeps the physical screen
+  // size and re-derives the CSS width from the new scale factor, so the layout
+  // viewport widens by the device pixel ratio (it doubles on a 2x display).
+  // That reflow is visible AND wrong: a min-width media query between the two
+  // widths fires, so the capture renders a layout the user never sees. Read the
+  // live cssLayoutViewport first and pin those exact dimensions, and the layout
+  // stays at what the user sees. Measured BEFORE the override so it reflects the
+  // real, un-emulated viewport. Pinned BEFORE the stable-size measurement so the
+  // measurement matches the capture. The debugger detach in the caller clears
+  // the override even if this function throws.
+  var viewport = await measureCssLayoutViewport(target);
   await chrome.debugger.sendCommand(target, "Emulation.setDeviceMetricsOverride", {
-    width: 0,
-    height: 0,
+    width: viewport.width,
+    height: viewport.height,
     deviceScaleFactor: 1,
     mobile: false
   });
