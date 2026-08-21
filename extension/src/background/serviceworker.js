@@ -296,18 +296,21 @@ function arrayBufferToBase64(buffer) {
 // the manifest icons — Chrome offers no way to vary those at runtime.
 // ---------------------------------------------------------------------------
 
+// Root-absolute paths are required here: setIcon resolves a relative path
+// against the calling context's URL (this worker lives in src/background/),
+// unlike manifest icon paths, which the browser resolves from the root.
 var THEME_ICON_PATHS = {
   light: {
-    16: "icons/icon16.png",
-    32: "icons/icon32.png",
-    48: "icons/icon48.png",
-    128: "icons/icon128.png"
+    16: "/icons/icon16.png",
+    32: "/icons/icon32.png",
+    48: "/icons/icon48.png",
+    128: "/icons/icon128.png"
   },
   dark: {
-    16: "icons/icon16-white.png",
-    32: "icons/icon32-white.png",
-    48: "icons/icon48-white.png",
-    128: "icons/icon128-white.png"
+    16: "/icons/icon16-white.png",
+    32: "/icons/icon32-white.png",
+    48: "/icons/icon48-white.png",
+    128: "/icons/icon128-white.png"
   }
 };
 
