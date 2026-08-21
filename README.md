@@ -1,6 +1,7 @@
 # Freeze-Dry Webpage
 
-A Chrome extension (Manifest V3) that saves the current web page in two formats:
+A Chrome extension (Manifest V3) that saves the current web page in three
+formats:
 
 - **Freeze-dry this page** — one self-contained `.html` file. All images,
   styles, and fonts are inlined as `data:` URIs and scripts are stripped, so
@@ -11,6 +12,12 @@ A Chrome extension (Manifest V3) that saves the current web page in two formats:
   whole, with hidden elements and interactive chrome removed. Images are
   inlined as `data:` URIs in reference-style definitions at the bottom of the
   file.
+- **Export as PDF** — one `.pdf` file with a SINGLE page that has the full
+  page dimensions, not the Letter/A4 pagination that print-to-PDF forces. The
+  service worker drives the tab over the `chrome.debugger` API: it measures
+  the page, emulates `screen` media (so print stylesheets do not change the
+  layout), and calls `Page.printToPDF` with the paper size set to the page
+  size. The output is vector — text stays selectable and searchable.
 
 This feature set moved here from the Better Canvas (Rice) extension, so that
 extension can stay focused on Canvas LMS tweaks only.
@@ -39,13 +46,17 @@ are committed as-is (see `extension/src/vendor/README.md`).
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
-- `extension/src/background/serviceworker.js` — the cross-origin fetch proxy
-  and the toolbar-icon switcher. Content scripts cannot read cross-origin
+- `extension/src/background/serviceworker.js` — three jobs. First, the
+  cross-origin fetch proxy: content scripts cannot read cross-origin
   sub-resources (CORS), so the worker fetches them with the extension's host
-  permission and returns base64 bytes. It answers two messages:
-  `command: "FD_FETCH_RESOURCE"` (with an SSRF guard that refuses internal /
-  loopback / link-local hosts) and `command: "FD_COLOR_SCHEME"` (swap the
-  action icon).
+  permission and returns base64 bytes (`command: "FD_FETCH_RESOURCE"`, with an
+  SSRF guard that refuses internal / loopback / link-local hosts). Second, the
+  whole PDF export (`command: "FD_EXPORT_PDF"`): only the worker can use
+  `chrome.debugger`, so it pre-scrolls the page for lazy content, attaches,
+  prints, streams the bytes out, and injects a small saver that starts the
+  download in the page. Third, the toolbar-icon switcher
+  (`command: "FD_COLOR_SCHEME"`): swap the action icon to match the light or
+  dark toolbar.
 - `extension/src/offscreen/` — a minimal offscreen document that watches
   `prefers-color-scheme` and reports changes to the service worker. Service
   workers have no `matchMedia`, and stable Chrome cannot declare per-theme
@@ -66,11 +77,16 @@ manifest together.
 ## Permissions
 
 - `action` with `default_popup` — the menu.
-- `background.service_worker` — the fetch proxy.
+- `background.service_worker` — the fetch proxy, the PDF export, and the
+  toolbar-icon switcher.
 - `permissions: ["activeTab", "scripting"]` — inject the content scripts from
   the popup.
 - `permissions: ["offscreen"]` — create the color-scheme watcher document
   that keeps the toolbar icon visible on light and dark toolbars.
+- `permissions: ["debugger"]` — the PDF export only. `Page.printToPDF` with a
+  custom paper size is a DevTools-protocol command; no other extension API can
+  make an unpaginated PDF. Chrome shows its "started debugging this browser"
+  bar while an export runs; the bar goes away when the export ends.
 - `host_permissions: ["<all_urls>"]` — the worker fetches sub-resources on any
   host to inline them.
 - `web_accessible_resources` for `src/vendor/freeze-dry.js` only — the one
@@ -86,6 +102,20 @@ manifest together.
   capture forever.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
+- The PDF export fails while DevTools (or another debugger) is attached to the
+  tab; close DevTools and try again.
+- The PDF export sizes the page from the ROOT document
+  (`Page.getLayoutMetrics`). A page that scrolls inside an inner element
+  (app-style layouts such as Gmail) keeps that inner clipping, so only the
+  visible part of the inner pane is in the PDF.
+- Adobe Acrobat refuses PDF pages taller than 200 in (~19,200 CSS px). The
+  export still saves such a page — with a note in the popup — and Chrome,
+  Firefox, and macOS Preview open it fine.
+- The pre-scroll pass for lazy-loaded content is capped at 40 viewport steps
+  (constants at the top of the PDF section in `serviceworker.js`); on very
+  tall pages, content below the cap may still show lazy-load placeholders.
+- A PDF larger than 128 MB (`MAX_PDF_BYTES`) is refused rather than risking an
+  out-of-memory tab.
 - Some Markdown renderers (GitHub) refuse `data:` images; Obsidian, VS Code,
   and Typora show them.
 - The SSRF guard in the service worker is lexical (name-based); a public DNS

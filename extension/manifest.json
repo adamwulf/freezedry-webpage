@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Freeze-Dry Webpage",
-  "version": "0.1.0",
-  "description": "Save any webpage as a self-contained .html freeze-dry snapshot, or export it as a readable Markdown file.",
+  "version": "0.2.0",
+  "description": "Save any webpage as a self-contained .html freeze-dry snapshot, export it as a readable Markdown file, or render it as a single-page PDF.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -22,7 +22,7 @@
   "background": {
     "service_worker": "src/background/serviceworker.js"
   },
-  "permissions": ["activeTab", "scripting", "offscreen"],
+  "permissions": ["activeTab", "scripting", "offscreen", "debugger"],
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [
     {
