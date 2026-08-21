@@ -392,12 +392,18 @@ ensureThemeWatcher();
 //
 //   1. Inject a pre-scroll pass so scroll-triggered lazy content is loaded.
 //   2. Attach chrome.debugger to the tab (Chrome shows its debug banner).
-//   3. Measure the full page with Page.getLayoutMetrics.
-//   4. Emulate "screen" media, so the PDF shows the page as the user sees it —
+//   3. Emulate "screen" media, so the PDF shows the page as the user sees it —
 //      print stylesheets often hide or re-flow content.
+//   4. Measure the full page with Page.getLayoutMetrics — repeatedly, until
+//      the height holds still. The pre-scroll wakes lazy widgets (ajax
+//      product shelves, comment lists) that keep inserting content for a
+//      while after it; a one-shot measurement can be stale by the time the
+//      print lays the page out.
 //   5. Call Page.printToPDF with paper size == page size and zero margins.
 //      Equal sizes give exactly one page, with vector text that stays
-//      selectable and searchable.
+//      selectable and searchable. Then verify: read the page count out of the
+//      PDF's own page tree, and reprint on taller paper if it paginated
+//      anyway — see printTabToPdf.
 //   6. Read the result out through IO.read, then detach (the banner goes away).
 //   7. Hand the bytes to the page and start the download there — the same
 //      pattern as the other two actions (URL.createObjectURL does not exist in
@@ -417,6 +423,12 @@ var PDF_READ_CHUNK_BYTES = 1024 * 1024; // one IO.read call per MB
 var MAX_PDF_BYTES = 128 * 1024 * 1024; // backstop against out-of-memory tabs
 var PDF_DELIVERY_BATCH_BASE64_CHARS = 16 * 1024 * 1024; // ~12 MB of PDF per executeScript call
 var ACROBAT_MAX_PAGE_PX = 200 * CSS_PX_PER_INCH; // Acrobat refuses pages over 200 x 200 in
+var PDF_PAPER_PAD_PX = 8; // slack below the content: float rounding and hairline reflows must never spill a page
+var MAX_PRINT_ATTEMPTS = 3; // one print plus up to two taller reprints
+var LAYOUT_SETTLE_POLL_MS = 300;
+var LAYOUT_SETTLE_CHECKS = 2; // consecutive unchanged polls that count as "still"
+var LAYOUT_SETTLE_BUDGET_MS = 6000; // give up waiting on pages that never stop growing
+var PDF_PAGE_COUNT_SCAN_CHUNKS = 8; // how far back countPdfPages walks the tail
 
 async function exportTabAsPdf(tabId) {
   if (typeof tabId !== "number") {
@@ -478,21 +490,73 @@ async function attachDebugger(target) {
 
 // Runs while the debugger is attached. Resolves with the PDF as a list of
 // independent base64 strings plus an optional user-facing caveat.
+//
+// The paper must be exactly as tall as the printed layout, and that layout is
+// a moving target in two distinct ways:
+//
+//   - The live page can grow AFTER a measurement. The pre-scroll pass wakes
+//     lazy widgets that insert content seconds later, between the measurement
+//     and the print's own layout pass. (Seen on Amazon: an ajax "browsing
+//     history" shelf landed late, grew the page ~770 px, and the footer
+//     spilled onto a second sheet.) waitForStableLayoutSize absorbs this, and
+//     the re-measure below catches what still slips through.
+//   - The print layout can be taller than the screen layout even with screen
+//     media emulated: printing force-loads loading="lazy" images, and vh
+//     units resolve against the paper box instead of the window.
+//
+// Neither cause is observable before printing, so verify after: read the page
+// count out of the PDF's page tree, and reprint on taller paper if the print
+// paginated. Bounded, so a page that grows without end still delivers (with a
+// warning) instead of looping.
 async function printTabToPdf(target) {
-  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
-  var size = metrics && (metrics.cssContentSize || metrics.contentSize);
-  if (!size || !size.width || !size.height) {
-    throw new Error("The page size could not be measured.");
-  }
-  // +1 px of paper beyond the content: float rounding must never spill a
-  // second, near-empty PDF page.
-  var widthPx = Math.ceil(size.width) + 1;
-  var heightPx = Math.ceil(size.height) + 1;
-
+  // Emulate "screen" before measuring, so the measurement and the print share
+  // one media state.
   await chrome.debugger.sendCommand(target, "Emulation.setEmulatedMedia", {
     media: "screen"
   });
 
+  var size = await waitForStableLayoutSize(target);
+  var widthPx = Math.ceil(size.width) + 1;
+  var heightPx = Math.ceil(size.height) + PDF_PAPER_PAD_PX;
+
+  var base64Chunks = null;
+  var pages = 1;
+  for (var attempt = 0; attempt < MAX_PRINT_ATTEMPTS; attempt += 1) {
+    base64Chunks = await printOnce(target, widthPx, heightPx);
+    pages = countPdfPages(base64Chunks);
+    if (pages <= 1) {
+      break; // one page, or an unreadable page tree (0) — nothing to retry on
+    }
+    // The print paginated: the printed layout outgrew the paper. Re-measure —
+    // if the live page grew, the new height is the answer. If it did not,
+    // the growth is print-only (vh units, force-loaded lazy images); the
+    // content cannot be taller than the sheets it filled, so multiply the
+    // paper by the page count — capped, so a runaway count cannot demand
+    // absurd paper.
+    var remeasured = await waitForStableLayoutSize(target);
+    widthPx = Math.max(widthPx, Math.ceil(remeasured.width) + 1);
+    var grownPx = Math.ceil(remeasured.height) + PDF_PAPER_PAD_PX;
+    heightPx = grownPx > heightPx ? grownPx : heightPx * Math.min(pages, 4);
+  }
+
+  var warnings = [];
+  if (heightPx > ACROBAT_MAX_PAGE_PX) {
+    warnings.push(
+      "the page is taller than Acrobat's 200 in limit; open the file in Chrome, Firefox, or Preview"
+    );
+  }
+  if (pages > 1) {
+    warnings.push(
+      "the page kept growing while it was printed, so the PDF has " +
+        pages +
+        " pages instead of one"
+    );
+  }
+  return { base64Chunks: base64Chunks, warning: warnings.join("; ") };
+}
+
+// One Page.printToPDF call at the given paper size, drained to base64 chunks.
+async function printOnce(target, widthPx, heightPx) {
   var printed = await chrome.debugger.sendCommand(target, "Page.printToPDF", {
     printBackground: true,
     preferCSSPageSize: false,
@@ -505,18 +569,64 @@ async function printTabToPdf(target) {
     paperHeight: heightPx / CSS_PX_PER_INCH,
     transferMode: "ReturnAsStream"
   });
-
-  var base64Chunks = printed.stream
+  return printed.stream
     ? await readStreamAsBase64Chunks(target, printed.stream)
     : [printed.data];
+}
 
-  return {
-    base64Chunks: base64Chunks,
-    warning:
-      heightPx > ACROBAT_MAX_PAGE_PX
-        ? "the page is taller than Acrobat's 200 in limit; open the file in Chrome, Firefox, or Preview"
-        : ""
-  };
+// Poll Page.getLayoutMetrics until the page size holds still across
+// consecutive polls. Bounded: a page that never stops growing (infinite
+// feeds, tickers) gets measured as-is when the budget runs out.
+async function waitForStableLayoutSize(target) {
+  var size = await measureCssContentSize(target);
+  var stillChecks = 0;
+  var deadline = Date.now() + LAYOUT_SETTLE_BUDGET_MS;
+  while (stillChecks < LAYOUT_SETTLE_CHECKS && Date.now() < deadline) {
+    await sleepMs(LAYOUT_SETTLE_POLL_MS);
+    var next = await measureCssContentSize(target);
+    stillChecks =
+      next.width === size.width && next.height === size.height
+        ? stillChecks + 1
+        : 0;
+    size = next;
+  }
+  return size;
+}
+
+async function measureCssContentSize(target) {
+  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
+  var size = metrics && (metrics.cssContentSize || metrics.contentSize);
+  if (!size || !size.width || !size.height) {
+    throw new Error("The page size could not be measured.");
+  }
+  return size;
+}
+
+// How many pages did the print produce? Chrome writes the PDF page tree
+// ("/Type /Pages ... /Count N") after the per-page objects, near the end of
+// the file, so a backward walk over the trailing chunks finds it without
+// decoding a huge PDF in full. The window between the two tokens spans the
+// /Kids array, which grows with the page count. Returns 0 when the token is
+// not found — callers must treat that as "unknown", never as one page.
+function countPdfPages(base64Chunks) {
+  var tail = "";
+  for (var i = base64Chunks.length - 1; i >= 0; i -= 1) {
+    if (base64Chunks.length - i > PDF_PAGE_COUNT_SCAN_CHUNKS) {
+      break;
+    }
+    tail = atob(base64Chunks[i]) + tail;
+    var match = /\/Type\s*\/Pages\b[\s\S]{0,4096}?\/Count\s+(\d+)/.exec(tail);
+    if (match) {
+      return parseInt(match[1], 10);
+    }
+  }
+  return 0;
+}
+
+function sleepMs(ms) {
+  return new Promise(function (resolve) {
+    setTimeout(resolve, ms);
+  });
 }
 
 // Drain a printToPDF result stream. Each IO.read answer is its OWN complete
