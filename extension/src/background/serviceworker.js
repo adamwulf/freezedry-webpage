@@ -1,7 +1,8 @@
 // Freeze-Dry Webpage — service worker (Manifest V3)
 //
-// Sole job: proxy cross-origin sub-resource fetches for the freeze-dry capture
-// and the Markdown export's image inlining.
+// Two jobs: proxy cross-origin sub-resource fetches for the freeze-dry capture
+// and the Markdown export's image inlining, and keep the toolbar icon matched
+// to the browser's light or dark color scheme (see the section at the bottom).
 //
 // A content script running in the page cannot read cross-origin sub-resources
 // (images, fonts, stylesheets on CDNs) — CORS blocks the response body. This
@@ -279,3 +280,68 @@ function arrayBufferToBase64(buffer) {
   }
   return btoa(binary);
 }
+
+// ---------------------------------------------------------------------------
+// Theme-aware toolbar icon
+//
+// The black glyph disappears on a dark toolbar, and the white glyph
+// disappears on a light one. Stable Chrome cannot declare per-theme action
+// icons in the manifest (`icon_variants` is canary-only behind a feature
+// flag), so an offscreen document (src/offscreen/theme-watcher.js) watches
+// prefers-color-scheme and reports it here; we swap the action icon to match.
+//
+// Limits: prefers-color-scheme follows the OS / browser appearance setting.
+// A custom Chrome theme whose toolbar color disagrees with that setting can
+// still get the low-contrast icon. The chrome://extensions page always shows
+// the manifest icons — Chrome offers no way to vary those at runtime.
+// ---------------------------------------------------------------------------
+
+var THEME_ICON_PATHS = {
+  light: {
+    16: "icons/icon16.png",
+    32: "icons/icon32.png",
+    48: "icons/icon48.png",
+    128: "icons/icon128.png"
+  },
+  dark: {
+    16: "icons/icon16-white.png",
+    32: "icons/icon32-white.png",
+    48: "icons/icon48-white.png",
+    128: "icons/icon128-white.png"
+  }
+};
+
+chrome.runtime.onMessage.addListener(function (message) {
+  if (!message || message.command !== "FD_COLOR_SCHEME") {
+    return false;
+  }
+  chrome.action
+    .setIcon({ path: message.dark ? THEME_ICON_PATHS.dark : THEME_ICON_PATHS.light })
+    .catch(function (error) {
+      console.warn("[FreezeDry] failed to set toolbar icon:", error);
+    });
+  return false;
+});
+
+// One offscreen document per profile. It survives service-worker teardown, so
+// this cold-start call usually finds it already present. Its load (and every
+// later scheme change) sends FD_COLOR_SCHEME, which the listener above applies.
+async function ensureThemeWatcher() {
+  try {
+    if (await chrome.offscreen.hasDocument()) {
+      return;
+    }
+    await chrome.offscreen.createDocument({
+      url: "src/offscreen/theme-watcher.html",
+      reasons: ["MATCH_MEDIA"],
+      justification:
+        "Watch prefers-color-scheme so the toolbar icon stays visible on light and dark toolbars"
+    });
+  } catch (error) {
+    // Lost a create race with a parallel cold start, or the API is
+    // unavailable; the manifest default icon stays in use.
+    console.warn("[FreezeDry] theme watcher not started:", error);
+  }
+}
+
+ensureThemeWatcher();
