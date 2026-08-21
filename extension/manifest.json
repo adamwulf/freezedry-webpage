@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Freeze-Dry Webpage",
+  "version": "0.1.0",
+  "description": "Save any webpage as a self-contained .html freeze-dry snapshot, or export it as a readable Markdown file.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Freeze-Dry Webpage",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background/serviceworker.js"
+  },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/vendor/freeze-dry.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

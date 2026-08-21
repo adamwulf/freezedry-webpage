@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Better Canvas</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="bc-popup">
+    <header class="bc-popup-head">
+      <span class="bc-popup-title">Better Canvas</span>
+    </header>
+
+    <nav class="bc-menu">
+      <button type="button" id="bc-freeze-dry" class="bc-menu-item">
+        <span class="bc-menu-icon" aria-hidden="true">🧊</span>
+        <span class="bc-menu-text">
+          <span class="bc-menu-label">Freeze-dry this page</span>
+          <span class="bc-menu-desc">Save a self-contained .html snapshot</span>
+        </span>
+      </button>
+      <button type="button" id="bc-export-md" class="bc-menu-item">
+        <span class="bc-menu-icon" aria-hidden="true">📝</span>
+        <span class="bc-menu-text">
+          <span class="bc-menu-label">Export as Markdown</span>
+          <span class="bc-menu-desc">Save the readable article as a .md file</span>
+        </span>
+      </button>
+    </nav>
+
+    <p class="bc-status" id="bc-status" role="status" aria-live="polite"></p>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
