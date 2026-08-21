@@ -621,21 +621,6 @@ async function measureCssContentSize(target) {
   return size;
 }
 
-// Read the live CSS layout viewport — the width and height the page lays out
-// against, in CSS px. Call it with no device-metrics override active so it
-// reflects the real viewport the user sees; the PNG capture then pins these
-// values so pinning the scale factor cannot widen the layout. clientWidth and
-// clientHeight already exclude a classic scrollbar, so re-pinning them does not
-// itself shift the width.
-async function measureCssLayoutViewport(target) {
-  var metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
-  var viewport = metrics && (metrics.cssLayoutViewport || metrics.layoutViewport);
-  if (!viewport || !viewport.clientWidth || !viewport.clientHeight) {
-    throw new Error("The page viewport could not be measured.");
-  }
-  return { width: viewport.clientWidth, height: viewport.clientHeight };
-}
-
 // How many pages did the print produce? Chrome writes the PDF page tree
 // ("/Type /Pages ... /Count N") after the per-page objects, near the end of
 // the file, so a backward walk over the trailing chunks finds it without
@@ -759,52 +744,39 @@ async function exportTabAsPng(tabId) {
 // Runs while the debugger is attached. Resolves with the PNG as a list of
 // independently decodable base64 strings plus an optional user-facing caveat.
 async function captureTabAsPng(target) {
-  // Pin the device scale factor to 1 so one CSS px is one image px. Without
-  // this, a HiDPI display doubles both image dimensions, which quadruples
-  // memory and halves the page size at which the surface cap bites.
+  // Same moving target the PDF export handles: the pre-scroll pass can wake
+  // lazy widgets that insert content seconds after it ends. Measure when the
+  // size holds still, or the clip crops that late content.
+  var size = await waitForStableLayoutSize(target);
+  var widthPx = Math.ceil(size.width);
+  var heightPx = Math.ceil(size.height);
+
+  // One CSS px must become one image px. Without help, a HiDPI display doubles
+  // both image dimensions, which quadruples memory and halves the page size at
+  // which the render-surface cap bites. Do NOT fix that with an
+  // Emulation.setDeviceMetricsOverride of deviceScaleFactor 1: emulation
+  // repaints the LIVE tab at one physical px per CSS px for as long as the
+  // override holds, so on a 2x display the whole page visibly shrinks to half
+  // size for the entire settle wait. Divide the scale out inside the capture
+  // instead: Chrome sizes the screenshot to clip × deviceScaleFactor ×
+  // clip.scale (content/browser/devtools/protocol/page_handler.cc), so a
+  // clip.scale of zoom ÷ devicePixelRatio lands on exactly one image px per
+  // CSS px — same image, same surface footprint, and nothing on screen moves
+  // before the capture. The page also keeps its real devicePixelRatio, so
+  // resolution media queries and srcset stay in the state the user is looking
+  // at instead of swapping to 1x assets and back.
   //
-  // Pin the viewport to the tab's CURRENT CSS size too — do NOT send width and
-  // height 0 ("keep current"). On a HiDPI display, 0 keeps the physical screen
-  // size and re-derives the CSS width from the new scale factor, so the layout
-  // viewport widens by the device pixel ratio (it doubles on a 2x display).
-  // That reflow is visible AND wrong: a min-width media query between the two
-  // widths fires, so the capture renders a layout the user never sees. Read the
-  // live cssLayoutViewport first and pin those exact dimensions, and the layout
-  // stays at what the user sees. Measured BEFORE the override so it reflects the
-  // real, un-emulated viewport. Pinned BEFORE the stable-size measurement so the
-  // measurement matches the capture. The debugger detach in the caller clears
-  // the override even if this function throws.
-  var viewport = await measureCssLayoutViewport(target);
-  await chrome.debugger.sendCommand(target, "Emulation.setDeviceMetricsOverride", {
-    width: viewport.width,
-    height: viewport.height,
-    deviceScaleFactor: 1,
-    mobile: false
+  // The capture itself still blinks once: to render beyond the viewport Chrome
+  // resizes the view internally for the one frame it captures and restores it
+  // immediately after (DevTools' own "Capture full size screenshot" blinks the
+  // same way). That moment is inside Chrome and no parameter removes it.
+  var captureScale = await measureCaptureScale(target);
+
+  var shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
+    format: "png",
+    captureBeyondViewport: true,
+    clip: { x: 0, y: 0, width: widthPx, height: heightPx, scale: captureScale }
   });
-
-  var widthPx;
-  var heightPx;
-  var shot;
-  try {
-    // Same moving target the PDF export handles: the pre-scroll pass can wake
-    // lazy widgets that insert content seconds after it ends. Measure when the
-    // size holds still, or the clip crops that late content.
-    var size = await waitForStableLayoutSize(target);
-    widthPx = Math.ceil(size.width);
-    heightPx = Math.ceil(size.height);
-
-    shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
-      format: "png",
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: widthPx, height: heightPx, scale: 1 }
-    });
-  } finally {
-    try {
-      await chrome.debugger.sendCommand(target, "Emulation.clearDeviceMetricsOverride");
-    } catch (error) {
-      // detach clears it anyway — ignore
-    }
-  }
   if (!shot || !shot.data) {
     throw new Error("The page could not be rendered as a PNG.");
   }
@@ -830,6 +802,41 @@ async function captureTabAsPng(target) {
     base64Chunks: splitBase64ForDelivery(shot.data),
     warning: warning
   };
+}
+
+// The clip.scale that turns one CSS px into one image px: zoom ÷
+// devicePixelRatio, which is 1 ÷ the display's device scale factor
+// (devicePixelRatio is that scale factor times the browser zoom). Chrome
+// multiplies the clip by the device scale factor when it sizes the screenshot,
+// and this divides it back out. Either lookup failing falls back to a plain
+// scale of 1 — the capture still delivers, just at device resolution.
+async function measureCaptureScale(target) {
+  var dpr = null;
+  try {
+    var reply = await chrome.debugger.sendCommand(target, "Runtime.evaluate", {
+      expression: "window.devicePixelRatio",
+      returnByValue: true
+    });
+    var value = reply && reply.result ? reply.result.value : null;
+    if (typeof value === "number" && isFinite(value) && value > 0) {
+      dpr = value;
+    }
+  } catch (error) {
+    // fall through to the 1x fallback
+  }
+  if (!dpr) {
+    return 1;
+  }
+  var zoom = 1;
+  try {
+    var reported = await chrome.tabs.getZoom(target.tabId);
+    if (typeof reported === "number" && isFinite(reported) && reported > 0) {
+      zoom = reported;
+    }
+  } catch (error) {
+    // a tab without zoom support — keep 1
+  }
+  return zoom / dpr;
 }
 
 // Read the image dimensions straight out of the PNG header: an 8-byte
