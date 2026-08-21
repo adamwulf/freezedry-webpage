@@ -1,6 +1,6 @@
 # Freeze-Dry Webpage
 
-A Chrome extension (Manifest V3) that saves the current web page in three
+A Chrome extension (Manifest V3) that saves the current web page in four
 formats:
 
 - **Freeze-dry this page** — one self-contained `.html` file. All images,
@@ -18,6 +18,13 @@ formats:
   the page, emulates `screen` media (so print stylesheets do not change the
   layout), and calls `Page.printToPDF` with the paper size set to the page
   size. The output is vector — text stays selectable and searchable.
+- **Export as PNG** — one `.png` image of the full page, top to bottom, not
+  just the visible viewport. Same `chrome.debugger` pipeline as the PDF
+  export, with `Page.captureScreenshot` (`captureBeyondViewport` plus a clip
+  covering the whole document) in place of `Page.printToPDF`. The device
+  scale factor is pinned to 1 during the capture, so one CSS px is one image
+  px regardless of the display's DPI. The output is raster — use the PDF
+  export when text must stay selectable.
 
 This feature set moved here from the Better Canvas (Rice) extension, so that
 extension can stay focused on Canvas LMS tweaks only.
@@ -46,7 +53,7 @@ are committed as-is (see `extension/src/vendor/README.md`).
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
-- `extension/src/background/serviceworker.js` — three jobs. First, the
+- `extension/src/background/serviceworker.js` — four jobs. First, the
   cross-origin fetch proxy: content scripts cannot read cross-origin
   sub-resources (CORS), so the worker fetches them with the extension's host
   permission and returns base64 bytes (`command: "FD_FETCH_RESOURCE"`, with an
@@ -54,9 +61,11 @@ are committed as-is (see `extension/src/vendor/README.md`).
   whole PDF export (`command: "FD_EXPORT_PDF"`): only the worker can use
   `chrome.debugger`, so it pre-scrolls the page for lazy content, attaches,
   prints, streams the bytes out, and injects a small saver that starts the
-  download in the page. Third, the toolbar-icon switcher
-  (`command: "FD_COLOR_SCHEME"`): swap the action icon to match the light or
-  dark toolbar.
+  download in the page. Third, the PNG export (`command: "FD_EXPORT_PNG"`):
+  the same pipeline with `Page.captureScreenshot` in place of
+  `Page.printToPDF`; the two exports share the delivery/saver helpers. Fourth,
+  the toolbar-icon switcher (`command: "FD_COLOR_SCHEME"`): swap the action
+  icon to match the light or dark toolbar.
 - `extension/src/offscreen/` — a minimal offscreen document that watches
   `prefers-color-scheme` and reports changes to the service worker. Service
   workers have no `matchMedia`, and stable Chrome cannot declare per-theme
@@ -77,16 +86,18 @@ manifest together.
 ## Permissions
 
 - `action` with `default_popup` — the menu.
-- `background.service_worker` — the fetch proxy, the PDF export, and the
-  toolbar-icon switcher.
+- `background.service_worker` — the fetch proxy, the PDF and PNG exports, and
+  the toolbar-icon switcher.
 - `permissions: ["activeTab", "scripting"]` — inject the content scripts from
   the popup.
 - `permissions: ["offscreen"]` — create the color-scheme watcher document
   that keeps the toolbar icon visible on light and dark toolbars.
-- `permissions: ["debugger"]` — the PDF export only. `Page.printToPDF` with a
-  custom paper size is a DevTools-protocol command; no other extension API can
-  make an unpaginated PDF. Chrome shows its "started debugging this browser"
-  bar while an export runs; the bar goes away when the export ends.
+- `permissions: ["debugger"]` — the PDF and PNG exports only. `Page.printToPDF`
+  with a custom paper size and `Page.captureScreenshot` beyond the viewport
+  are DevTools-protocol commands; no other extension API can make an
+  unpaginated PDF or a full-page screenshot in one piece. Chrome shows its
+  "started debugging this browser" bar while an export runs; the bar goes away
+  when the export ends.
 - `host_permissions: ["<all_urls>"]` — the worker fetches sub-resources on any
   host to inline them.
 - `web_accessible_resources` for `src/vendor/freeze-dry.js` only — the one
@@ -102,20 +113,26 @@ manifest together.
   capture forever.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
-- The PDF export fails while DevTools (or another debugger) is attached to the
-  tab; close DevTools and try again.
-- The PDF export sizes the page from the ROOT document
+- The PDF and PNG exports fail while DevTools (or another debugger) is
+  attached to the tab; close DevTools and try again.
+- The PDF and PNG exports size the page from the ROOT document
   (`Page.getLayoutMetrics`). A page that scrolls inside an inner element
   (app-style layouts such as Gmail) keeps that inner clipping, so only the
-  visible part of the inner pane is in the PDF.
+  visible part of the inner pane is in the export.
 - Adobe Acrobat refuses PDF pages taller than 200 in (~19,200 CSS px). The
   export still saves such a page — with a note in the popup — and Chrome,
   Firefox, and macOS Preview open it fine.
+- The PNG export renders the page into one surface, and Chromium caps a
+  surface dimension at the GPU's maximum texture size (16,384 px on common
+  hardware — `MAX_CAPTURE_PX`). A page larger than that can come back cut
+  short or with blank regions; the popup shows a warning, precise when the
+  PNG header proves the image is smaller than the page. Use the PDF export
+  for very tall pages.
 - The pre-scroll pass for lazy-loaded content is capped at 40 viewport steps
   (constants at the top of the PDF section in `serviceworker.js`); on very
   tall pages, content below the cap may still show lazy-load placeholders.
-- A PDF larger than 128 MB (`MAX_PDF_BYTES`) is refused rather than risking an
-  out-of-memory tab.
+- A PDF or PNG larger than 128 MB (`MAX_EXPORT_BYTES`) is refused rather than
+  risking an out-of-memory tab.
 - Some Markdown renderers (GitHub) refuse `data:` images; Obsidian, VS Code,
   and Typora show them.
 - The SSRF guard in the service worker is lexical (name-based); a public DNS
