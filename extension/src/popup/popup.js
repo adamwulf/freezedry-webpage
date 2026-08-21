@@ -14,9 +14,10 @@
 // persist across executeScript calls, so the action's file groups are injected
 // sequentially and the LAST group's result is the outcome.
 //
-// The PDF action instead messages the service worker: only the worker can use
-// the chrome.debugger API that Page.printToPDF needs. See the PDF export
-// section in src/background/serviceworker.js.
+// The PDF and PNG actions instead message the service worker: only the worker
+// can use the chrome.debugger API that Page.printToPDF and
+// Page.captureScreenshot need. See the PDF and PNG export sections in
+// src/background/serviceworker.js.
 
 (function () {
   "use strict";
@@ -60,6 +61,18 @@
         // even if this popup closes before it finishes.
         return chrome.runtime.sendMessage({
           command: "FD_EXPORT_PDF",
+          tabId: tab.id
+        });
+      }
+    },
+    {
+      buttonId: "fd-export-png",
+      workingText: "Rendering this page as a PNG…",
+      run: function (tab) {
+        // Worker-owned for the same reason as the PDF action —
+        // Page.captureScreenshot is a chrome.debugger command.
+        return chrome.runtime.sendMessage({
+          command: "FD_EXPORT_PNG",
           tabId: tab.id
         });
       }

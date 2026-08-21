@@ -1,6 +1,6 @@
 // Freeze-Dry Webpage — service worker (Manifest V3)
 //
-// Three jobs:
+// Four jobs:
 //
 //   1. FD_FETCH_RESOURCE — proxy cross-origin sub-resource fetches for the
 //      freeze-dry capture and the Markdown export's image inlining.
@@ -15,7 +15,10 @@
 //   2. FD_EXPORT_PDF — render the tab as ONE large single-page PDF over the
 //      chrome.debugger API. See the "PDF export" section below.
 //
-//   3. FD_COLOR_SCHEME — keep the toolbar icon matched to the browser's light
+//   3. FD_EXPORT_PNG — render the tab as ONE full-page PNG image over the
+//      same chrome.debugger API. See the "PNG export" section below.
+//
+//   4. FD_COLOR_SCHEME — keep the toolbar icon matched to the browser's light
 //      or dark color scheme (see the theme-icon section at the bottom).
 //
 // The worker can be torn down when idle and restarted on the next message; the
@@ -47,6 +50,19 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   }
   if (message.command === "FD_EXPORT_PDF") {
     exportTabAsPdf(message.tabId)
+      .then(function (result) {
+        respondIfPossible(sendResponse, result);
+      })
+      .catch(function (error) {
+        respondIfPossible(sendResponse, {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      });
+    return true; // keep the message channel open for the async sendResponse
+  }
+  if (message.command === "FD_EXPORT_PNG") {
+    exportTabAsPng(message.tabId)
       .then(function (result) {
         respondIfPossible(sendResponse, result);
       })
@@ -415,13 +431,16 @@ ensureThemeWatcher();
 // cap). Injections into the same tab share one isolated world, where globals
 // persist across calls, so the in-page saver accumulates batches in a global
 // until the final call assembles the Blob.
+//
+// The PNG export (next section) shares this pipeline; the delivery/saver
+// helpers further down are format-agnostic.
 
 var DEBUGGER_PROTOCOL_VERSION = "1.3";
 var CSS_PX_PER_INCH = 96; // the CSS reference pixel; printToPDF paper sizes are in inches
-var PDF_DEADLINE_MS = 90000; // matches the freeze-dry hard deadline
+var EXPORT_DEADLINE_MS = 90000; // matches the freeze-dry hard deadline
 var PDF_READ_CHUNK_BYTES = 1024 * 1024; // one IO.read call per MB
-var MAX_PDF_BYTES = 128 * 1024 * 1024; // backstop against out-of-memory tabs
-var PDF_DELIVERY_BATCH_BASE64_CHARS = 16 * 1024 * 1024; // ~12 MB of PDF per executeScript call
+var MAX_EXPORT_BYTES = 128 * 1024 * 1024; // backstop against out-of-memory tabs
+var DELIVERY_BATCH_BASE64_CHARS = 16 * 1024 * 1024; // ~12 MB of file per executeScript call
 var ACROBAT_MAX_PAGE_PX = 200 * CSS_PX_PER_INCH; // Acrobat refuses pages over 200 x 200 in
 var PDF_PAPER_PAD_PX = 8; // slack below the content: float rounding and hairline reflows must never spill a page
 var MAX_PRINT_ATTEMPTS = 3; // one print plus up to two taller reprints
@@ -435,7 +454,7 @@ async function exportTabAsPdf(tabId) {
     throw new Error("No tab to export.");
   }
   var tab = await chrome.tabs.get(tabId);
-  var filename = makePdfFilename(tab && tab.title, safeHostname(tab && tab.url));
+  var filename = makeExportFilename(tab && tab.title, safeHostname(tab && tab.url), ".pdf");
 
   // Walk the page once so lazy images below the fold start loading before the
   // print. Best-effort: if the injection fails, the print still runs.
@@ -454,8 +473,8 @@ async function exportTabAsPdf(tabId) {
   try {
     printed = await withDeadline(
       printTabToPdf(target),
-      PDF_DEADLINE_MS,
-      "The PDF render took longer than " + PDF_DEADLINE_MS / 1000 + " s."
+      EXPORT_DEADLINE_MS,
+      "The PDF render took longer than " + EXPORT_DEADLINE_MS / 1000 + " s."
     );
   } finally {
     // Always detach: this removes the debug banner and resets the emulated
@@ -467,7 +486,7 @@ async function exportTabAsPdf(tabId) {
     }
   }
 
-  var result = await deliverPdfToPage(tabId, printed.base64Chunks, filename);
+  var result = await deliverFileToPage(tabId, printed.base64Chunks, filename, "application/pdf");
   if (printed.warning) {
     result.warning = printed.warning;
   }
@@ -644,9 +663,9 @@ async function readStreamAsBase64Chunks(target, handle) {
       var chunk = piece.base64Encoded ? piece.data : btoa(piece.data);
       chunks.push(chunk);
       totalBytes += Math.floor(chunk.length * 3 / 4);
-      if (totalBytes > MAX_PDF_BYTES) {
+      if (totalBytes > MAX_EXPORT_BYTES) {
         throw new Error(
-          "The PDF is larger than " + MAX_PDF_BYTES / (1024 * 1024) + " MB."
+          "The PDF is larger than " + MAX_EXPORT_BYTES / (1024 * 1024) + " MB."
         );
       }
     }
@@ -662,25 +681,200 @@ async function readStreamAsBase64Chunks(target, handle) {
   return chunks;
 }
 
+// --- PNG export -------------------------------------------------------------
+//
+// "Export as PNG" renders the tab as ONE full-page image. The flow mirrors the
+// PDF export above — pre-scroll, attach, measure, capture, detach, deliver —
+// with Page.captureScreenshot (captureBeyondViewport + a clip covering the
+// whole document) in place of Page.printToPDF. Screenshots always render the
+// "screen" presentation, so no media emulation is needed.
+//
+// Chromium renders the capture into one surface, and a surface dimension is
+// capped at the GPU's maximum texture size (16,384 px on common hardware). A
+// page larger than that can come back cut short or with blank regions, so the
+// result carries a warning when the request exceeds the cap — and a precise
+// one when the returned image is measurably smaller than the page (the PNG
+// header states its dimensions).
+
+var MAX_CAPTURE_PX = 16384; // Chromium's usual max render-surface dimension
+
+async function exportTabAsPng(tabId) {
+  if (typeof tabId !== "number") {
+    throw new Error("No tab to export.");
+  }
+  var tab = await chrome.tabs.get(tabId);
+  var filename = makeExportFilename(tab && tab.title, safeHostname(tab && tab.url), ".png");
+
+  // Same best-effort lazy-content walk as the PDF export.
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: tabId },
+      func: preScrollForLazyContent
+    });
+  } catch (error) {
+    // non-fatal
+  }
+
+  var target = { tabId: tabId };
+  await attachDebugger(target);
+  var captured;
+  try {
+    captured = await withDeadline(
+      captureTabAsPng(target),
+      EXPORT_DEADLINE_MS,
+      "The PNG render took longer than " + EXPORT_DEADLINE_MS / 1000 + " s."
+    );
+  } finally {
+    // Always detach: removes the debug banner and clears any emulation
+    // override left behind by a mid-command failure.
+    try {
+      await chrome.debugger.detach(target);
+    } catch (error) {
+      // already detached — ignore
+    }
+  }
+
+  var result = await deliverFileToPage(tabId, captured.base64Chunks, filename, "image/png");
+  if (captured.warning) {
+    result.warning = captured.warning;
+  }
+  return result;
+}
+
+// Runs while the debugger is attached. Resolves with the PNG as a list of
+// independently decodable base64 strings plus an optional user-facing caveat.
+async function captureTabAsPng(target) {
+  // Pin the device scale factor to 1 so one CSS px is one image px. Without
+  // this, a HiDPI display doubles both image dimensions, which quadruples
+  // memory and halves the page size at which the surface cap bites. Width and
+  // height 0 mean "keep the current viewport size". Pinned BEFORE measuring:
+  // resolution media queries can change the layout, so the measurement must
+  // see the same layout the capture renders. The debugger detach in the
+  // caller clears the override even if this function throws.
+  await chrome.debugger.sendCommand(target, "Emulation.setDeviceMetricsOverride", {
+    width: 0,
+    height: 0,
+    deviceScaleFactor: 1,
+    mobile: false
+  });
+
+  var widthPx;
+  var heightPx;
+  var shot;
+  try {
+    // Same moving target the PDF export handles: the pre-scroll pass can wake
+    // lazy widgets that insert content seconds after it ends. Measure when the
+    // size holds still, or the clip crops that late content.
+    var size = await waitForStableLayoutSize(target);
+    widthPx = Math.ceil(size.width);
+    heightPx = Math.ceil(size.height);
+
+    shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: true,
+      clip: { x: 0, y: 0, width: widthPx, height: heightPx, scale: 1 }
+    });
+  } finally {
+    try {
+      await chrome.debugger.sendCommand(target, "Emulation.clearDeviceMetricsOverride");
+    } catch (error) {
+      // detach clears it anyway — ignore
+    }
+  }
+  if (!shot || !shot.data) {
+    throw new Error("The page could not be rendered as a PNG.");
+  }
+  if (Math.floor(shot.data.length * 3 / 4) > MAX_EXPORT_BYTES) {
+    throw new Error(
+      "The PNG is larger than " + MAX_EXPORT_BYTES / (1024 * 1024) + " MB."
+    );
+  }
+
+  var warning = "";
+  var actual = readPngDimensions(shot.data);
+  if (actual && (actual.width < widthPx || actual.height < heightPx)) {
+    warning =
+      "Chrome could only capture " + actual.width + "×" + actual.height +
+      " px of the " + widthPx + "×" + heightPx + " px page";
+  } else if (widthPx > MAX_CAPTURE_PX || heightPx > MAX_CAPTURE_PX) {
+    warning =
+      "the page is larger than Chrome's ~" + MAX_CAPTURE_PX +
+      " px capture limit; parts of the image may be blank";
+  }
+
+  return {
+    base64Chunks: splitBase64ForDelivery(shot.data),
+    warning: warning
+  };
+}
+
+// Read the image dimensions straight out of the PNG header: an 8-byte
+// signature, then the IHDR chunk — length(4) "IHDR"(4) width(4) height(4),
+// both dimensions big-endian. 24 bytes = 32 base64 chars is all we need.
+// Returns null (no warning check) rather than throwing on anything unexpected.
+function readPngDimensions(base64) {
+  try {
+    var head = atob(base64.slice(0, 32));
+    if (
+      head.length < 24 ||
+      head.charCodeAt(0) !== 0x89 ||
+      head.slice(1, 4) !== "PNG" ||
+      head.slice(12, 16) !== "IHDR"
+    ) {
+      return null;
+    }
+    return {
+      width: readUint32BE(head, 16),
+      height: readUint32BE(head, 20)
+    };
+  } catch (error) {
+    return null;
+  }
+}
+
+function readUint32BE(text, offset) {
+  return (
+    ((text.charCodeAt(offset) << 24) |
+      (text.charCodeAt(offset + 1) << 16) |
+      (text.charCodeAt(offset + 2) << 8) |
+      text.charCodeAt(offset + 3)) >>> 0
+  );
+}
+
+// captureScreenshot returns the whole file as ONE base64 string, but the
+// in-page saver decodes each delivered chunk on its own. Base64 maps 3 bytes
+// to 4 chars blockwise, so slicing at any multiple of 4 chars yields pieces
+// that decode independently and concatenate back to the original bytes.
+// DELIVERY_BATCH_BASE64_CHARS is a multiple of 4.
+function splitBase64ForDelivery(data) {
+  var chunks = [];
+  for (var offset = 0; offset < data.length; offset += DELIVERY_BATCH_BASE64_CHARS) {
+    chunks.push(data.slice(offset, offset + DELIVERY_BATCH_BASE64_CHARS));
+  }
+  return chunks;
+}
+
+// --- shared export delivery -------------------------------------------------
+
 // Move the base64 chunks into the tab in bounded batches, then let the final
 // injected call assemble the Blob and start the download.
-async function deliverPdfToPage(tabId, base64Chunks, filename) {
-  await runSaverStep(tabId, beginPdfDelivery, []);
+async function deliverFileToPage(tabId, base64Chunks, filename, mimeType) {
+  await runSaverStep(tabId, beginFileDelivery, []);
   var batch = [];
   var batchChars = 0;
   for (var i = 0; i < base64Chunks.length; i += 1) {
     batch.push(base64Chunks[i]);
     batchChars += base64Chunks[i].length;
-    if (batchChars >= PDF_DELIVERY_BATCH_BASE64_CHARS) {
-      await runSaverStep(tabId, appendPdfChunks, [batch]);
+    if (batchChars >= DELIVERY_BATCH_BASE64_CHARS) {
+      await runSaverStep(tabId, appendFileChunks, [batch]);
       batch = [];
       batchChars = 0;
     }
   }
   if (batch.length) {
-    await runSaverStep(tabId, appendPdfChunks, [batch]);
+    await runSaverStep(tabId, appendFileChunks, [batch]);
   }
-  return runSaverStep(tabId, finishPdfDelivery, [filename]);
+  return runSaverStep(tabId, finishFileDelivery, [filename, mimeType]);
 }
 
 async function runSaverStep(tabId, func, args) {
@@ -692,7 +886,7 @@ async function runSaverStep(tabId, func, args) {
   var result = injections && injections[0] ? injections[0].result : null;
   if (!result || !result.ok) {
     throw new Error(
-      (result && result.error) || "The PDF could not be saved in the page."
+      (result && result.error) || "The file could not be saved in the page."
     );
   }
   return result;
@@ -731,29 +925,29 @@ function preScrollForLazyContent() {
 
 // Runs IN THE PAGE (injected). Prepares the chunk accumulator in the isolated
 // world, where it persists across the executeScript calls that follow.
-function beginPdfDelivery() {
-  window.__fdPdfBase64Chunks = [];
+function beginFileDelivery() {
+  window.__fdExportBase64Chunks = [];
   return { ok: true };
 }
 
 // Runs IN THE PAGE (injected). Adds one batch of base64 chunks.
-function appendPdfChunks(chunkBatch) {
-  if (!window.__fdPdfBase64Chunks) {
-    return { ok: false, error: "The PDF delivery was interrupted." };
+function appendFileChunks(chunkBatch) {
+  if (!window.__fdExportBase64Chunks) {
+    return { ok: false, error: "The export delivery was interrupted." };
   }
-  Array.prototype.push.apply(window.__fdPdfBase64Chunks, chunkBatch);
+  Array.prototype.push.apply(window.__fdExportBase64Chunks, chunkBatch);
   return { ok: true };
 }
 
 // Runs IN THE PAGE (injected). Decodes every chunk, assembles the Blob, and
 // starts the download via a throwaway <a download> — the same pattern the
 // freeze-dry and Markdown actions use.
-function finishPdfDelivery(filename) {
+function finishFileDelivery(filename, mimeType) {
   try {
-    var base64Chunks = window.__fdPdfBase64Chunks;
-    delete window.__fdPdfBase64Chunks;
+    var base64Chunks = window.__fdExportBase64Chunks;
+    delete window.__fdExportBase64Chunks;
     if (!base64Chunks || !base64Chunks.length) {
-      return { ok: false, error: "The PDF delivery was interrupted." };
+      return { ok: false, error: "The export delivery was interrupted." };
     }
     var parts = [];
     for (var i = 0; i < base64Chunks.length; i += 1) {
@@ -764,7 +958,7 @@ function finishPdfDelivery(filename) {
       }
       parts.push(bytes);
     }
-    var blob = new Blob(parts, { type: "application/pdf" });
+    var blob = new Blob(parts, { type: mimeType });
     var url = URL.createObjectURL(blob);
     var anchor = document.createElement("a");
     anchor.href = url;
@@ -787,9 +981,9 @@ function finishPdfDelivery(filename) {
   }
 }
 
-// Mirrors makeFilename in capture-page.js (same sanitization), with a .pdf
-// extension.
-function makePdfFilename(title, hostname) {
+// Mirrors makeFilename in capture-page.js (same sanitization), with the
+// caller's extension (".pdf" or ".png").
+function makeExportFilename(title, hostname, extension) {
   var base = (title || hostname || "saved-page")
     .normalize("NFKC")
     .replace(/[<>:"/\\|?* -]/g, " ")
@@ -797,7 +991,7 @@ function makePdfFilename(title, hostname) {
     .trim()
     .replace(/[. ]+$/g, "")
     .slice(0, 120);
-  return (base || "saved-page") + ".pdf";
+  return (base || "saved-page") + extension;
 }
 
 // Reject after ms. The caller's finally-detach then kills the debugger
