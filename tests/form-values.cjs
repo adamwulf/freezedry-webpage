@@ -1,0 +1,144 @@
+// Run with: node tests/form-values.cjs [path/to/playwright]
+// Requires Playwright and its Chromium browser; no extension build is needed.
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require(process.argv[2] || "playwright");
+
+const fixture = `<!doctype html><title>Form capture regression</title>
+<form id="form">
+<input id="text" value="original"><input id="cleared" value="clear me">
+<input id="checkbox" type="checkbox"><input id="unchecked" type="checkbox" checked>
+<input id="radio1" type="radio" name="group" checked>
+<input id="radio2" type="radio" name="group">
+<textarea id="textarea">original</textarea><textarea id="emptyTextarea">clear me</textarea>
+<select id="single"><option selected>old</option><option>new</option></select>
+<select id="multi" multiple><optgroup label="choices">
+<option selected value="same">first</option><option value="same">second</option>
+<option>third</option></optgroup></select>
+<select id="emptyMulti" multiple><option selected>clear me</option></select>
+<select id="emptySingle"><option selected>clear me</option><option>other</option></select>
+<input id="password" type="password"><input id="hidden" type="hidden">
+<input id="file" type="file"><input id="disabled" disabled value="old">
+<input id="readonly" readonly value="old"><input id="image" type="image" src="/delay.svg">
+</form><input id="outside"><input id="associated" form="form">
+<div id="typedInputs"></div>
+<iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>
+<iframe id="inline" srcdoc="<input id='framed' value='original'>"></iframe>
+<iframe id="blank"></iframe>`;
+
+function readState() {
+  return Array.from(document.querySelectorAll("input, textarea, select"), (element) => ({
+    id: element.id,
+    value: element.value,
+    checked: /^(checkbox|radio)$/.test(element.type) ? element.checked : undefined,
+    selected: element.localName === "select"
+      ? Array.from(element.options).filter((option) => !option.hidden).map((option) => option.selected)
+      : undefined
+  }));
+}
+
+(async () => {
+  let archive;
+  const server = http.createServer(async (request, response) => {
+    if (request.url === "/archive") {
+      response.setHeader("Content-Type", "text/html");
+      response.end(archive);
+    } else if (request.url === "/vendor.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      response.end(await fs.readFile(path.join(__dirname, "../extension/src/vendor/freeze-dry.js")));
+    } else if (request.url === "/delay.svg") {
+      response.setHeader("Content-Type", "image/svg+xml");
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+    } else {
+      response.setHeader("Content-Type", "text/html");
+      response.end(request.url === "/frame" ? '<input id="framed" value="original">' : fixture);
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const page = await browser.newPage();
+    await page.goto(base);
+    await page.evaluate(() => {
+      const get = (id) => document.getElementById(id);
+      get("text").value = 'edited "quotes" & <tags> 😀';
+      get("cleared").value = "";
+      get("checkbox").checked = true;
+      get("unchecked").checked = false;
+      get("radio2").checked = true;
+      get("textarea").value = '\n\nline one\n</textarea><script>bad()</script> & " 😀';
+      get("emptyTextarea").value = "";
+      get("single").selectedIndex = 1;
+      get("multi").options[0].selected = false;
+      get("multi").options[1].selected = true;
+      get("multi").options[2].selected = true;
+      get("emptyMulti").selectedIndex = -1;
+      get("emptySingle").selectedIndex = -1;
+      for (const id of ["password", "hidden", "disabled", "readonly", "outside", "associated"]) {
+        get(id).value = `edited ${id}`;
+      }
+      const values = {
+        search: "query", tel: "+1 555 0100", url: "https://example.com/",
+        email: "test@example.com", number: "42.5", range: "73", color: "#123456",
+        date: "2026-09-19", time: "13:45", month: "2026-09", week: "2026-W38",
+        "datetime-local": "2026-09-19T13:45"
+      };
+      for (const [type, value] of Object.entries(values)) {
+        const input = document.createElement("input");
+        input.type = type;
+        input.id = type;
+        input.value = value;
+        get("typedInputs").appendChild(input);
+      }
+      get("blank").contentDocument.body.innerHTML = '<input id="framed" value="original">';
+      for (const id of ["frame1", "frame2", "inline", "blank"]) {
+        get(id).contentDocument.getElementById("framed").value = `edited ${id}`;
+      }
+    });
+    await page.locator("#file").setInputFiles({ name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("file contents") });
+    const expected = await page.evaluate(readState);
+    expected.find((state) => state.id === "file").value = "";
+    const originalMarkup = await page.evaluate(() => document.documentElement.outerHTML);
+    const source = await fs.readFile(path.join(__dirname, "../extension/src/content/capture-page.js"), "utf8");
+    const result = await page.evaluate(async ({ source, base }) => {
+      window.chrome = { runtime: {
+        getURL: () => base + "/vendor.js",
+        sendMessage: async ({ url }) => {
+          // Simulate a user editing while the resource crawl is in flight.
+          document.getElementById("text").value = "late edit";
+          document.getElementById("single").selectedIndex = 0;
+          const response = await fetch(url);
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          return { ok: true, base64: btoa(String.fromCharCode(...bytes)), contentType: response.headers.get("Content-Type"), url };
+        }
+      } };
+      URL.createObjectURL = (blob) => { window.capturedBlob = blob; return "blob:regression"; };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = () => {};
+      const result = await (0, eval)(source);
+      return { result, html: await window.capturedBlob?.text() };
+    }, { source, base });
+    assert.equal(result.result.ok, true, JSON.stringify(result.result));
+    archive = result.html;
+    assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup, "capture must not change live markup");
+    assert.equal(await page.locator("#text").inputValue(), "late edit", "crawl-time mutation exercised");
+    assert.equal(await page.locator("#file").evaluate((input) => input.files.length), 1, "live upload untouched");
+    const offline = await browser.newContext({ javaScriptEnabled: false });
+    const reopened = await offline.newPage();
+    await reopened.route("**/*", (route) => route.request().url() === base + "/archive" ? route.continue() : route.abort());
+    await reopened.goto(base + "/archive");
+    assert.deepEqual(await reopened.evaluate(readState), expected, "form values survive serialization and reload with JavaScript disabled");
+    assert.equal(await reopened.locator("script").count(), 0);
+    for (const id of ["frame1", "frame2", "inline", "blank"]) {
+      assert.equal(await reopened.frameLocator(`#${id}`).locator("#framed").inputValue(), `edited ${id}`, id);
+    }
+    console.log(`PASS: ${expected.length} controls, four frames, offline script-free reload, capture-time state, live DOM unchanged`);
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -15,6 +15,8 @@
 // components styled that way (e.g. an open sidebar/tray) collapse. We snapshot the
 // live CSSOM and re-materialize it onto the clone; see snapshotCssomStyles /
 // materializeCssom.
+// Form edits also live in properties rather than HTML defaults. Snapshot them
+// before cloning and write serializable defaults only into the archived DOM.
 //
 // Injected as a single file via chrome.scripting.executeScript({ files: [...] }).
 // The whole file is one self-invoking async IIFE, so the injection's completion
@@ -77,6 +79,7 @@
   // close over it. A const inside the try would be block-scoped and invisible to
   // dryResource, raising "cssomSnapshot is not defined" when the crawl runs.
   let cssomSnapshot = null;
+  const formSnapshots = new WeakMap();
 
   try {
     const freezeDryModule = await import(
@@ -102,6 +105,7 @@
     // matches what freeze-dry will clone. See materializeCssom. Assigns the
     // function-scope binding declared above so dryResource can read it.
     cssomSnapshot = snapshotCssomStyles();
+    snapshotFormValues(document);
 
     const html = await withHardDeadline(
       freezeDry(document, {
@@ -164,6 +168,8 @@
   // never the live page. For the root document we stamp a small self-describing
   // meta tag; for every document we drop non-archival resource hints.
   function dryResource(resource, isRootDocument) {
+    // Do this before dry() removes nodes and serializes inline frame documents.
+    materializeFormValues(resource);
     resource.dry();
 
     if (!resource.doc) {
@@ -280,6 +286,102 @@
         function (error) { clearTimeout(timer); reject(error); }
       );
     });
+  }
+
+  // --- Form value materialization ----------------------------------------
+
+  function formControls(doc) {
+    return Array.from(doc.querySelectorAll("input, textarea, select"))
+      .filter(function (element) {
+        return element.namespaceURI === "http://www.w3.org/1999/xhtml";
+      });
+  }
+
+  // Take primitive copies synchronously before freeze-dry clones. Reading the
+  // live controls in dryResource would mix capture-time DOM with edits made
+  // while subresources were downloading. Include controls outside <form> too.
+  // Key by document identity, not URL: two frames may share a URL but differ.
+  function snapshotFormValues(doc) {
+    if (formSnapshots.has(doc)) {
+      return;
+    }
+    formSnapshots.set(doc, formControls(doc).map(function (element) {
+      return {
+        tag: element.localName,
+        type: element.type,
+        value: element.value,
+        checked: element.checked,
+        selected: element.localName === "select"
+          ? Array.from(element.options, function (option) { return option.selected; })
+          : null
+      };
+    }));
+    for (const frame of doc.querySelectorAll("frame, iframe")) {
+      try {
+        if (frame.contentDocument) {
+          snapshotFormValues(frame.contentDocument);
+        }
+      } catch (error) {
+        // Cross-origin frames have no readable live state in this context.
+      }
+    }
+  }
+
+  function materializeFormValues(resource) {
+    if (!resource.doc) {
+      return;
+    }
+    const snapshot = formSnapshots.get(resource.originalDoc);
+    const controls = formControls(resource.doc);
+    if (snapshot && controls.length === snapshot.length) {
+      controls.forEach(function (element, index) {
+        const state = snapshot[index];
+        if (element.localName !== state.tag || element.type !== state.type) {
+          return;
+        }
+        if (state.tag === "input") {
+          if (state.type === "file") {
+            // Browsers cannot restore a file picker from HTML, nor should the
+            // archive imply that it contains the user's local file contents.
+            element.removeAttribute("value");
+          } else {
+            element.setAttribute("value", state.value);
+          }
+          if (state.type === "checkbox" || state.type === "radio") {
+            element.toggleAttribute("checked", state.checked);
+          }
+        } else if (state.tag === "textarea") {
+          // The HTML parser discards one leading LF immediately after the
+          // opening textarea tag, so protect a user-entered leading newline.
+          element.textContent = state.value.startsWith("\n")
+            ? "\n" + state.value : state.value;
+        } else if (element.options.length === state.selected.length) {
+          Array.from(element.options).forEach(function (option, optionIndex) {
+            option.toggleAttribute("selected", state.selected[optionIndex]);
+          });
+          if (!element.multiple && !state.selected.some(Boolean)) {
+            // A single select auto-selects its first option on reload. An empty,
+            // hidden selection keeps a programmatically cleared select blank.
+            const empty = resource.doc.createElement("option");
+            empty.value = "";
+            empty.hidden = true;
+            empty.disabled = true;
+            empty.setAttribute("selected", "");
+            element.appendChild(empty);
+          }
+        }
+      });
+    }
+    // srcdoc and about:blank frames are serialized by their parent's dry(),
+    // rather than necessarily receiving their own dryResource callback.
+    if (snapshot && typeof resource.getContentDocOfFrame === "function") {
+      for (const frame of resource.doc.querySelectorAll("iframe[srcdoc], iframe:not([src])")) {
+        const framedResource = resource.getContentDocOfFrame(frame);
+        if (framedResource) {
+          materializeFormValues(framedResource);
+        }
+      }
+    }
   }
 
   // --- CSSOM materialization ----------------------------------------------

@@ -6,6 +6,9 @@ formats:
 - **Freeze-dry this page** — one self-contained `.html` file. All images,
   styles, and fonts are inlined as `data:` URIs and scripts are stripped, so
   the file shows the page as it was at capture time, offline, in any browser.
+  Current input and textarea values, checkbox/radio states, and single/multiple
+  select choices are saved, including controls outside a `<form>` and in
+  readable same-origin frames.
 - **Export as Markdown** — one readable `.md` file. The extension extracts the
   article content (Readability) and converts it to GitHub-flavored Markdown
   (Turndown). A page that is not an article (a dashboard, a list) is converted
@@ -83,6 +86,18 @@ Keep `src/vendor/freeze-dry.js` at that exact path AND listed in
 `web_accessible_resources` in the manifest, or change the string and the
 manifest together.
 
+## Form capture regression test
+
+`tests/form-values.cjs` exercises the capture script and vendored freeze-dry
+bundle in Chromium, then reopens the archive with JavaScript disabled and
+external requests blocked. It checks edited/cleared controls, same-origin frames,
+capture-time values, and that the live page remains untouched.
+
+With Playwright and its Chromium browser installed, run
+`node tests/form-values.cjs`. If Playwright is installed outside this repository,
+pass its module directory as the first argument:
+`node tests/form-values.cjs /path/to/node_modules/playwright`.
+
 ## Permissions
 
 - `action` with `default_popup` — the menu.
@@ -111,6 +126,12 @@ manifest together.
   the extension is on.
 - Freeze-dry has a hard 90 s deadline, so one dead sub-resource cannot hang a
   capture forever.
+- Freeze-dried HTML includes entered form values (including password and hidden
+  fields). File picker selections and uploaded file contents are not preserved.
+  Checkboxes retain their checked state, but the script-only indeterminate
+  appearance is not preserved. A single select with no selection is saved with
+  an empty hidden option to keep it blank. Live form state in cross-origin
+  frames and shadow DOM is not captured.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
 - The PDF and PNG exports fail while DevTools (or another debugger) is
