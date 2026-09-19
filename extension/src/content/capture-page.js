@@ -344,7 +344,10 @@
             // Browsers cannot restore a file picker from HTML, nor should the
             // archive imply that it contains the user's local file contents.
             element.removeAttribute("value");
-          } else {
+          } else if (!["submit", "reset", "button", "image", "hidden", "checkbox", "radio"].includes(state.type)) {
+            // These excluded types already reflect .value into the attribute.
+            // In particular, absent submit/reset values must stay absent so
+            // the browser continues to display its default button label.
             element.setAttribute("value", state.value);
           }
           if (state.type === "checkbox" || state.type === "radio") {

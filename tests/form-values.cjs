@@ -10,6 +10,10 @@ const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
 <input id="text" value="original"><input id="cleared" value="clear me">
 <input id="untouched" value="authored default">
+<input id="defaultSubmit" type="submit"><input id="defaultReset" type="reset">
+<input id="blankSubmit" type="submit" value=""><input id="blankReset" type="reset" value="">
+<input id="editedSubmit" type="submit" value="old"><input id="editedReset" type="reset" value="old">
+<input id="editedButton" type="button" value="old">
 <input id="checkbox" type="checkbox"><input id="unchecked" type="checkbox" checked>
 <input id="radio1" type="radio" name="group" checked>
 <input id="radio2" type="radio" name="group">
@@ -84,7 +88,7 @@ function readState() {
       get("output").value = "new result";
       get("meter").value = 0.7;
       get("progress").value = 0.8;
-      for (const id of ["password", "hidden", "disabled", "readonly", "outside", "associated"]) {
+      for (const id of ["password", "hidden", "disabled", "readonly", "outside", "associated", "editedSubmit", "editedReset", "editedButton"]) {
         get(id).value = `edited ${id}`;
       }
       const values = {
@@ -138,6 +142,12 @@ function readState() {
     await reopened.goto(base + "/archive");
     assert.deepEqual(await reopened.evaluate(readState), expected, "form values survive serialization and reload with JavaScript disabled");
     assert.equal(await reopened.locator("script").count(), 0);
+    for (const id of ["defaultSubmit", "defaultReset", "checkbox", "radio1", "radio2"]) {
+      assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), null, `${id} keeps its absent value attribute`);
+    }
+    for (const id of ["blankSubmit", "blankReset"]) {
+      assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), "", `${id} keeps its explicit blank label`);
+    }
     assert.equal(await reopened.locator("#emptyListbox option").count(), 2, "empty listbox needs no placeholder");
     for (const id of ["frame1", "frame2"]) {
       assert.equal(await reopened.frameLocator(`#${id}`).locator("#framed").inputValue(), `edited ${id}`, id);

@@ -129,7 +129,7 @@ pass its module directory as the first argument:
 - Freeze-dried HTML includes entered form values (including password and hidden
   fields). File picker selections and uploaded file contents are not preserved.
   Checkboxes retain their checked state, but the script-only indeterminate
-  appearance is not preserved. A single select with no selection is saved with
+  appearance is not preserved. A single-select dropdown with no selection is saved with
   an empty hidden option to keep it blank. Live form state in cross-origin
   frames and shadow DOM is not captured. Inline (`srcdoc`) and `about:blank`
   frames have a pre-existing freeze-dry serialization limitation: quoted
