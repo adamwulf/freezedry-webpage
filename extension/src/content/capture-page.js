@@ -168,7 +168,7 @@
   // never the live page. For the root document we stamp a small self-describing
   // meta tag; for every document we drop non-archival resource hints.
   function dryResource(resource, isRootDocument) {
-    // Do this before dry() removes nodes and serializes inline frame documents.
+    // Do this before dry() removes nodes and changes the positional mapping.
     materializeFormValues(resource);
     resource.dry();
 
@@ -359,7 +359,7 @@
           Array.from(element.options).forEach(function (option, optionIndex) {
             option.toggleAttribute("selected", state.selected[optionIndex]);
           });
-          if (!element.multiple && !state.selected.some(Boolean)) {
+          if (!element.multiple && element.size <= 1 && !state.selected.some(Boolean)) {
             // A single select auto-selects its first option on reload. An empty,
             // hidden selection keeps a programmatically cleared select blank.
             const empty = resource.doc.createElement("option");
@@ -371,16 +371,6 @@
           }
         }
       });
-    }
-    // srcdoc and about:blank frames are serialized by their parent's dry(),
-    // rather than necessarily receiving their own dryResource callback.
-    if (snapshot && typeof resource.getContentDocOfFrame === "function") {
-      for (const frame of resource.doc.querySelectorAll("iframe[srcdoc], iframe:not([src])")) {
-        const framedResource = resource.getContentDocOfFrame(frame);
-        if (framedResource) {
-          materializeFormValues(framedResource);
-        }
-      }
     }
   }
 

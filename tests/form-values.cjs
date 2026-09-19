@@ -9,6 +9,7 @@ const { chromium } = require(process.argv[2] || "playwright");
 const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
 <input id="text" value="original"><input id="cleared" value="clear me">
+<input id="untouched" value="authored default">
 <input id="checkbox" type="checkbox"><input id="unchecked" type="checkbox" checked>
 <input id="radio1" type="radio" name="group" checked>
 <input id="radio2" type="radio" name="group">
@@ -19,17 +20,18 @@ const fixture = `<!doctype html><title>Form capture regression</title>
 <option>third</option></optgroup></select>
 <select id="emptyMulti" multiple><option selected>clear me</option></select>
 <select id="emptySingle"><option selected>clear me</option><option>other</option></select>
+<select id="emptyListbox" size="3"><option selected>clear me</option><option>other</option></select>
+<output id="output">old result</output><meter id="meter" value="0.1"></meter>
+<progress id="progress" value="0.1"></progress>
 <input id="password" type="password"><input id="hidden" type="hidden">
 <input id="file" type="file"><input id="disabled" disabled value="old">
 <input id="readonly" readonly value="old"><input id="image" type="image" src="/delay.svg">
 </form><input id="outside"><input id="associated" form="form">
 <div id="typedInputs"></div>
-<iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>
-<iframe id="inline" srcdoc="<input id='framed' value='original'>"></iframe>
-<iframe id="blank"></iframe>`;
+<iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>`;
 
 function readState() {
-  return Array.from(document.querySelectorAll("input, textarea, select"), (element) => ({
+  return Array.from(document.querySelectorAll("input, textarea, select, output, meter, progress"), (element) => ({
     id: element.id,
     value: element.value,
     checked: /^(checkbox|radio)$/.test(element.type) ? element.checked : undefined,
@@ -78,6 +80,10 @@ function readState() {
       get("multi").options[2].selected = true;
       get("emptyMulti").selectedIndex = -1;
       get("emptySingle").selectedIndex = -1;
+      get("emptyListbox").selectedIndex = -1;
+      get("output").value = "new result";
+      get("meter").value = 0.7;
+      get("progress").value = 0.8;
       for (const id of ["password", "hidden", "disabled", "readonly", "outside", "associated"]) {
         get(id).value = `edited ${id}`;
       }
@@ -94,8 +100,7 @@ function readState() {
         input.value = value;
         get("typedInputs").appendChild(input);
       }
-      get("blank").contentDocument.body.innerHTML = '<input id="framed" value="original">';
-      for (const id of ["frame1", "frame2", "inline", "blank"]) {
+      for (const id of ["frame1", "frame2"]) {
         get(id).contentDocument.getElementById("framed").value = `edited ${id}`;
       }
     });
@@ -133,10 +138,11 @@ function readState() {
     await reopened.goto(base + "/archive");
     assert.deepEqual(await reopened.evaluate(readState), expected, "form values survive serialization and reload with JavaScript disabled");
     assert.equal(await reopened.locator("script").count(), 0);
-    for (const id of ["frame1", "frame2", "inline", "blank"]) {
+    assert.equal(await reopened.locator("#emptyListbox option").count(), 2, "empty listbox needs no placeholder");
+    for (const id of ["frame1", "frame2"]) {
       assert.equal(await reopened.frameLocator(`#${id}`).locator("#framed").inputValue(), `edited ${id}`, id);
     }
-    console.log(`PASS: ${expected.length} controls, four frames, offline script-free reload, capture-time state, live DOM unchanged`);
+    console.log(`PASS: ${expected.length} controls, two frames, offline script-free reload, capture-time state, live DOM unchanged`);
   } finally {
     await browser?.close();
     await new Promise((resolve) => server.close(resolve));

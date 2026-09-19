@@ -8,7 +8,7 @@ formats:
   the file shows the page as it was at capture time, offline, in any browser.
   Current input and textarea values, checkbox/radio states, and single/multiple
   select choices are saved, including controls outside a `<form>` and in
-  readable same-origin frames.
+  readable same-origin frames loaded via `src`.
 - **Export as Markdown** — one readable `.md` file. The extension extracts the
   article content (Readability) and converts it to GitHub-flavored Markdown
   (Turndown). A page that is not an article (a dashboard, a list) is converted
@@ -131,7 +131,9 @@ pass its module directory as the first argument:
   Checkboxes retain their checked state, but the script-only indeterminate
   appearance is not preserved. A single select with no selection is saved with
   an empty hidden option to keep it blank. Live form state in cross-origin
-  frames and shadow DOM is not captured.
+  frames and shadow DOM is not captured. Inline (`srcdoc`) and `about:blank`
+  frames have a pre-existing freeze-dry serialization limitation: quoted
+  attributes are double-escaped, so their content is not reliably preserved.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
 - The PDF and PNG exports fail while DevTools (or another debugger) is
