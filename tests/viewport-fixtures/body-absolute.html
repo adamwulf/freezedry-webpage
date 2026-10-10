@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Absolute body</title>
+<style>
+/* body itself is the absolute box, stretched between the insets of the initial
+   containing block, with its default 8px margin. body.offsetTop is always 0, so
+   the freeze cannot check its bottom inset against the layout. */
+body { position: absolute; top: 0; bottom: 0; left: 0; width: 300px; background: #eef; }
+#footer { position: absolute; bottom: 0; left: 0; width: 100px; height: 40px; background: #cdc; }
+</style>
+</head>
+<body id="body" data-viewport-check="body, absolute between top: 0 and bottom: 0">
+<div id="footer" data-viewport-check="a footer at the bottom of the absolute body"></div>
+</body>
+</html>

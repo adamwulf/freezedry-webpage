@@ -37,15 +37,20 @@ html, body { margin: 0; padding: 0; }
 #inline-badge { top: 30%; left: 290px; height: 20px; }
 #positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
 /* Static hosts that each contain their badge through one property alone, while
-   computed transform still reads "none". */
+   computed transform still reads "none". The badges use percentages, which only
+   the containing-block check protects: a bottom pin is also checked against the
+   layout, which already rejects it under a missed containing block. */
 .host { margin-left: 420px; width: 100px; height: 100px; background: #eee; }
-.host > .abs { bottom: 8px; left: 0; height: 20px; }
+.host > .abs { top: 10%; left: 0; height: 20%; }
 #translated { translate: 0 0; }
 #rotated { rotate: 0deg; }
 #scaled { scale: 1; }
 #preserve-3d { transform-style: preserve-3d; }
 #offset-path { offset-path: path("M0 0"); }
 #will-change { will-change: translate; }
+#will-change-webkit { will-change: -webkit-transform; }
+#will-change-offset { will-change: offset-position; }
+#will-change-position { will-change: position; }
 #contained { top: 10%; left: 0; height: 50%; }
 #tail { height: 5000px; }
 </style>
@@ -73,12 +78,15 @@ html, body { margin: 0; padding: 0; }
 <svg id="icb-svg-bottom" style="position: absolute; bottom: 10px; left: 300px" width="10" height="10" data-viewport-check="a bottom-anchored svg, which has no offsetTop"><rect width="10" height="10" fill="#99c"/></svg>
 <span id="inline-host"><span id="inline-badge" class="abs" data-viewport-check="a percentage top inside a plain inline span with a transform"></span></span>
 <div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
-<div id="translated" class="host"><div id="translated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with translate, not the ICB" data-viewport-guard></div></div>
-<div id="rotated" class="host"><div id="rotated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with rotate, not the ICB" data-viewport-guard></div></div>
-<div id="scaled" class="host"><div id="scaled-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with scale, not the ICB" data-viewport-guard></div></div>
-<div id="preserve-3d" class="host"><div id="preserve-3d-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with transform-style: preserve-3d, not the ICB" data-viewport-guard></div></div>
-<div id="offset-path" class="host"><div id="offset-path-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with offset-path, not the ICB" data-viewport-guard></div></div>
-<div id="will-change" class="host"><div id="will-change-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with will-change: translate, not the ICB" data-viewport-guard></div></div>
+<div id="translated" class="host"><div id="translated-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has translate, not the ICB" data-viewport-guard></div></div>
+<div id="rotated" class="host"><div id="rotated-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has rotate, not the ICB" data-viewport-guard></div></div>
+<div id="scaled" class="host"><div id="scaled-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has scale, not the ICB" data-viewport-guard></div></div>
+<div id="preserve-3d" class="host"><div id="preserve-3d-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has transform-style: preserve-3d, not the ICB" data-viewport-guard></div></div>
+<div id="offset-path" class="host"><div id="offset-path-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has offset-path, not the ICB" data-viewport-guard></div></div>
+<div id="will-change" class="host"><div id="will-change-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: translate, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-webkit" class="host"><div id="will-change-webkit-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: -webkit-transform, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-offset" class="host"><div id="will-change-offset-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: offset-position, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-position" class="host"><div id="will-change-position-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: position, not the ICB" data-viewport-guard></div></div>
 <div id="tail"></div>
 </body>
 </html>

@@ -51,6 +51,18 @@
   // The sizing keywords that fill the containing block, as Chromium's Typed OM
   // reports them.
   const FILL_KEYWORD = /^(?:-webkit-fill-available|stretch)$/i;
+  // will-change names that make an element contain abspos boxes, each measured
+  // in Chromium (see absoluteContainingBlock), by the rule they follow:
+  // transform-family names apply only to a box that is not plain inline, and
+  // filter names never to the root. Up here because the census runs before
+  // control reaches the code below the capture's return.
+  const TRANSFORM_WILL_CHANGE = new Set([
+    "transform", "-webkit-transform", "translate", "rotate", "scale",
+    "perspective", "-webkit-perspective", "transform-style",
+    "offset-path", "offset-position"
+  ]);
+  const FILTER_WILL_CHANGE = new Set(["filter", "-webkit-filter", "backdrop-filter"]);
+  const CONTAINING_WILL_CHANGE = new Set(["position", "contain"]);
 
   // Shared viewport-height rewriter (src/lib/viewport-units.js), which the
   // popup injects before this script. If the lib is missing (this script
@@ -1126,12 +1138,13 @@
   // anchor() resolves, which computes to a px measured against the document
   // rather than the ICB; pinning that px would move the box at any size, so it
   // is left as authored. An element with no offsetTop (an <svg> or MathML
-  // root) cannot be checked and is trusted.
+  // root), and body, whose offsetTop is always 0, cannot be checked and are
+  // trusted.
   function bottomInsetMatchesLayout(element, style, base) {
     if (!/px$/.test(style.bottom)) {
       return false;
     }
-    if (typeof element.offsetTop !== "number") {
+    if (typeof element.offsetTop !== "number" || element === document.body) {
       return true;
     }
     const edge = element.offsetTop + element.offsetHeight +
@@ -1193,14 +1206,19 @@
   // contain abspos boxes while computed `transform` still reads "none". The
   // transform family does not apply to a plain inline box, and a filter never
   // makes the ROOT a containing block. container-type does NOT contain
-  // (measured), so it is not on the list.
+  // (measured), so it is not on the list. will-change is a comma-separated
+  // list of property names, matched whole (transform-origin does not contain).
   function absoluteContainingBlock(element) {
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       const style = window.getComputedStyle(ancestor);
-      // will-change is a comma-separated list of property names.
-      const willChange = new Set((style.willChange || "").split(",").map(function (name) {
+      const willChange = (style.willChange || "").split(",").map(function (name) {
         return name.trim();
-      }));
+      });
+      const willChangeIn = function (names) {
+        return willChange.some(function (name) {
+          return names.has(name);
+        });
+      };
       const transforms = style.display !== "inline" && (
         style.transform !== "none" ||
         (style.translate && style.translate !== "none") ||
@@ -1209,17 +1227,16 @@
         style.transformStyle === "preserve-3d" ||
         (style.offsetPath && style.offsetPath !== "none") ||
         style.perspective !== "none" ||
-        ["transform", "translate", "rotate", "scale", "perspective"].some(function (name) {
-          return willChange.has(name);
-        }));
+        willChangeIn(TRANSFORM_WILL_CHANGE));
       const filters = ancestor !== document.documentElement && (
         (style.filter && style.filter !== "none") ||
         (style.backdropFilter && style.backdropFilter !== "none") ||
-        willChange.has("filter") || willChange.has("backdrop-filter"));
+        willChangeIn(FILTER_WILL_CHANGE));
       // content-visibility auto/hidden contains abspos descendants even though
       // computed `contain` still reads "none".
       const contentVisibility = style.contentVisibility || "visible";
       if (style.position !== "static" ||
+        willChangeIn(CONTAINING_WILL_CHANGE) ||
         transforms ||
         filters ||
         contentVisibility === "auto" ||
