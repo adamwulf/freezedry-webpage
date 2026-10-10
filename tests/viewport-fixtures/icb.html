@@ -23,7 +23,13 @@ html, body { margin: 0; padding: 0; }
 .text { position: absolute; left: 300px; right: 0; font: 40px/40px monospace; background: #fcc; }
 #icb-bottom-text { bottom: 20px; }
 #icb-min-height-text { top: 0; min-height: 50%; }
+#icb-centered-max { top: 0; bottom: 0; left: 220px; margin: auto 0; max-height: 300px; }
+#icb-padding-stretch { top: 10px; bottom: 10px; left: 240px; padding: 5% 0; }
+#icb-image { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
 #positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
+/* Static, but the translate property alone makes it the containing block. */
+#translated { translate: 0 0; margin-left: 420px; width: 100px; height: 200px; background: #eee; }
+#translated-badge { bottom: 8px; left: 0; height: 20px; }
 #contained { top: 10%; left: 0; height: 50%; }
 #tail { height: 5000px; }
 </style>
@@ -42,7 +48,11 @@ html, body { margin: 0; padding: 0; }
 <div id="icb-px" class="abs" data-viewport-check="px insets and size" data-viewport-guard></div>
 <div id="icb-bottom-text" class="text" data-viewport-check="a bottom anchor whose auto height follows wrapping text">lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet</div>
 <div id="icb-min-height-text" class="text" data-viewport-check="a percentage min-height whose content is taller and follows wrapping text">lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet</div>
+<div id="icb-centered-max" class="abs" data-viewport-check="a box centered by inset and auto margins, its auto height clamped by a px max-height"></div>
+<div id="icb-padding-stretch" class="abs" data-viewport-check="a top + bottom stretch with width-based percentage padding"></div>
+<img id="icb-image" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2000' height='1000'%3E%3Crect width='2000' height='1000' fill='%23cfc'/%3E%3C/svg%3E" data-viewport-check="an image centered by inset: 0 and auto margins, sized by max-width and max-height">
 <div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
+<div id="translated"><div id="translated-badge" class="abs" data-viewport-check="a bottom anchor inside a static ancestor with the translate property, not the ICB" data-viewport-guard></div></div>
 <div id="tail"></div>
 </body>
 </html>

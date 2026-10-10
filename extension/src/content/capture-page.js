@@ -1060,16 +1060,17 @@
   // A computed-absolute element with no positioned, transformed or filtered
   // ancestor takes the INITIAL containing block as its containing block, and
   // that is viewport-sized: a percentage top, height, min-height or
-  // max-height, a bottom anchor and a top+bottom stretch all re-resolve
-  // against the window. Such a box keeps its capture-time vertical geometry
-  // instead. A percentage top or a centered box keeps its used top. A bottom
-  // anchor keeps its bottom EDGE, not its top: its height can follow content
-  // that the live width reflows. A percentage height or a stretch keeps its
-  // used height, and a percentage min-height or max-height the px it resolved
-  // to, so content can still grow the box. The horizontal axis stays live.
-  // Typed OM, like the root bake: a percentage survives as one, and an inset
-  // never declared stays `auto` where getComputedStyle would resolve it to a
-  // used px.
+  // max-height, a bottom anchor, a top+bottom stretch and auto-margin
+  // centering all re-resolve against the window. Such a box keeps its
+  // capture-time vertical frame instead, never a used height that content
+  // could change: a percentage top becomes its used px, a bottom inset keeps
+  // the bottom EDGE where it was, and a percentage height, min-height or
+  // max-height becomes the px it resolved to. Stretching, centering, an
+  // image's aspect ratio and width-based padding then resolve inside the same
+  // frame as at capture, at whatever width the archive opens; the horizontal
+  // axis stays live. Typed OM, like the root bake: a percentage survives as
+  // one, and an inset never declared stays `auto` where getComputedStyle would
+  // resolve it to a used px.
   function collectInitialContainingBlockPins() {
     const pins = [];
     const base = percentageHeightBase(document.documentElement, document.body,
@@ -1089,29 +1090,17 @@
       const map = element.computedStyleMap();
       const top = String(map.get("top"));
       const bottom = String(map.get("bottom"));
-      const height = String(map.get("height"));
-      const marginTop = String(map.get("margin-top"));
-      // Both insets and a height over-constrain the box, and an auto margin
-      // then centers it in the ICB (inset: 0; margin: auto).
-      const centers = top !== "auto" && bottom !== "auto" && height !== "auto" &&
-        (marginTop === "auto" || String(map.get("margin-bottom")) === "auto");
-      const pinsTop = top.indexOf("%") >= 0 || centers;
-      const anchorsBottom = top === "auto" && bottom !== "auto";
-      const pinsHeight = height.indexOf("%") >= 0 ||
-        (height === "auto" && top !== "auto" && bottom !== "auto");
-      // getComputedStyle resolves a positioned box's insets and margins to
-      // their used px, and height to the used height under the box's own
-      // box-sizing.
+      // getComputedStyle resolves a positioned box's insets to their used px,
+      // and height to the used height under the box's own box-sizing.
       const pin = {
         ...elementFingerprint(element),
-        top: pinsTop && /px$/.test(style.top) ? style.top : null,
-        marginTop: pinsTop && marginTop === "auto" && /px$/.test(style.marginTop)
-          ? style.marginTop
-          : null,
-        bottom: anchorsBottom && /px$/.test(style.bottom)
+        top: top.indexOf("%") >= 0 && /px$/.test(style.top) ? style.top : null,
+        bottom: bottom !== "auto" && /px$/.test(style.bottom)
           ? bottomEdgeInset(base - parseFloat(style.bottom))
           : null,
-        height: pinsHeight && /px$/.test(style.height) ? style.height : null,
+        height: String(map.get("height")).indexOf("%") >= 0 && /px$/.test(style.height)
+          ? style.height
+          : null,
         minHeight: resolvedPercentage(map, "min-height", base),
         maxHeight: resolvedPercentage(map, "max-height", base)
       };
@@ -1140,10 +1129,8 @@
   }
 
   // Inline and !important, which outranks even an !important stylesheet rule.
-  // A pinned top drops the bottom inset, so the top alone places the box, and
-  // takes an auto top margin's used px with it, or a centered box would land
-  // at its inset; transforms are left as authored. A bottom anchor keeps its
-  // authored auto top.
+  // Margins and transforms are left as authored: they resolve inside the
+  // frozen frame.
   function applyInitialContainingBlockPins(doc, pins) {
     for (const pin of pins) {
       const element = resolveFingerprint(doc, pin);
@@ -1153,10 +1140,6 @@
       const style = element.style;
       if (pin.top !== null) {
         style.setProperty("top", pin.top, "important");
-        style.setProperty("bottom", "auto", "important");
-        if (pin.marginTop !== null) {
-          style.setProperty("margin-top", pin.marginTop, "important");
-        }
       }
       if (pin.bottom !== null) {
         style.setProperty("bottom", pin.bottom, "important");
@@ -1176,7 +1159,12 @@
   // The ancestor an absolute element resolves its insets against: the
   // practical subset of "establishes an absolute containing block" —
   // positioned ancestors plus the transform family. null means the initial
-  // containing block.
+  // containing block. A miss here is wrong even at the capture size, because
+  // the ICB pins write a bottom calc() and percentages measured against the
+  // ICB. Each trigger below was measured in Chromium. The individual transform
+  // properties (translate, rotate, scale), preserve-3d and offset-path each
+  // contain abspos boxes while computed `transform` still reads "none".
+  // container-type does NOT (measured), so it is not on the list.
   function absoluteContainingBlock(element) {
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       const style = window.getComputedStyle(ancestor);
@@ -1186,12 +1174,15 @@
       const contentVisibility = style.contentVisibility || "visible";
       if (style.position !== "static" ||
         style.transform !== "none" ||
+        (style.translate && style.translate !== "none") ||
+        (style.rotate && style.rotate !== "none") ||
+        (style.scale && style.scale !== "none") ||
+        style.transformStyle === "preserve-3d" ||
+        (style.offsetPath && style.offsetPath !== "none") ||
         style.perspective !== "none" ||
         (style.filter && style.filter !== "none") ||
         (style.backdropFilter && style.backdropFilter !== "none") ||
-        willChange.includes("transform") ||
-        willChange.includes("perspective") ||
-        willChange.includes("filter") ||
+        /\b(?:transform|translate|rotate|scale|perspective|filter)\b/.test(willChange) ||
         contentVisibility === "auto" ||
         contentVisibility === "hidden" ||
         /\b(layout|paint|strict|content)\b/.test(style.contain || "")) {
