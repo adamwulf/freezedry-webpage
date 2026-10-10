@@ -174,10 +174,11 @@ unless it carries `data-viewport-guard`, which makes it a `PASS`.
   positioned against the viewport keep the `top`, `bottom` and heights that
   applied at the capture width, and so do the root's and body's heights. A
   width media query that changes those values no longer applies to these
-  boxes when the archive opens at another width. `::before` / `::after` boxes
-  positioned against the viewport are not frozen, and neither is a fill
-  keyword (`-webkit-fill-available`, `stretch`) on the `min-height` or
-  `max-height` of such a box.
+  boxes when the archive opens at another width. A fill keyword
+  (`-webkit-fill-available`, `stretch`) on the `min-height` or `max-height`
+  of an absolute box positioned against the viewport is not frozen, and
+  `::before` / `::after` boxes positioned against the viewport are not frozen
+  at all.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
 - The PDF and PNG exports fail while DevTools (or another debugger) is
