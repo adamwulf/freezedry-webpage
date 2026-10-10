@@ -41,7 +41,14 @@ Vendored libraries (`extension/src/vendor/` — read its README before you touch
 
 Image optimization (`extension/src/lib/image-optimizer.js`): the shared `FDImageOptimizer` global mirrors the Allume extension's pipeline (jpeg/png re-encode to webp at 0.82, kept only when it saves enough bytes). One deliberate divergence: the Markdown export may downscale an image to its rendered size; freeze-dry must never resize, because intrinsic raster size participates in layout when the archived page reloads.
 
-Viewport-height freeze (`extension/src/lib/viewport-units.js` plus the "viewport-height freeze" section of `capture-page.js`): also ported from Allume. The archive renders as if its viewport height were always the capture height, while the width stays live. One deliberate divergence from Allume, which renders at the capture width: here the width-axis variables hold `1vw`, not capture-time px. The censuses must run immediately before the `freezeDry` call (paths must match the clone). Their applies run first in `dryResource`, before `materializeFormValues` and `resource.dry()` change the tree. The CSS rewrites run after `dry()` and after `materializeCssom`.
+Viewport-height freeze (`extension/src/lib/viewport-units.js` plus the "viewport-height freeze" section of `capture-page.js`): also ported from Allume. The archive renders as if its viewport height were always the capture height, while the width stays live. One deliberate divergence from Allume, which renders at the capture width: here the width-axis variables hold `1vw`, not capture-time px. The order of steps matters:
+
+1. The censuses run immediately before the `freezeDry` call, so the element paths they record match the clone.
+2. During the crawl, each linked or `@imported` sheet's own `dryResource` call rewrites its units through `resource.string` (`rewriteStylesheetResource`). This happens before the root document dries.
+3. In the root's `dryResource`, the two path-based applies (initial-containing-block pins, writing-mode axes) run first, before `materializeFormValues` and `resource.dry()` change the tree.
+4. After `dry()` and `materializeCssom`: the CSS rewrites (`<style>`, inline styles, linked-sheet media, media attributes), then the root-height bake, which uses no paths.
+
+These steps depend on freeze-dry internals; see the vendor README before you replace the bundle.
 
 ## Conventions
 

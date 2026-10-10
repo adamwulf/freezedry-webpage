@@ -1,7 +1,8 @@
 // Run with: node tests/viewport-height.cjs [path/to/playwright] [fixture,fixture…]
 // Requires Playwright and its Chromium browser; no extension build is needed.
 //
-// Captures each page in tests/viewport-fixtures/ with the real capture script
+// Captures each .html page in tests/viewport-fixtures/ (or only the named ones)
+// with the real capture script
 // (plus the viewport-units lib the popup injects) at the CAPTURE viewport,
 // reopens the archive, and measures every [data-viewport-check] box. Per marker:
 //
@@ -11,7 +12,7 @@
 //   that same viewport (the width stays live).
 //
 // A marker the live page never moves across the render heights exercises
-// nothing in this engine and is reported INERT, unless it carries
+// nothing in this engine: without drift it is reported INERT, unless it carries
 // data-viewport-guard (it protects a stable box from a wrong fix). A fixture
 // whose <html> carries data-viewport-resize-during-capture has its window
 // resized to that height as its first sub-resource is fetched: after the
@@ -28,11 +29,6 @@ const RENDER_HEIGHTS = [600, 1200, 1408, 2400];
 // (landscape, at least 1/1) still hold there; see the README's known limits.
 const WIDE_WIDTH = 1300;
 const TOLERANCE_PX = 0.5;
-const FIXTURES = [
-  "units", "writing-mode", "vertical-root", "media", "media-resize", "icb",
-  "root-min-calc", "root-max-calc", "root-fill-available", "body-fill-available",
-  "root-logical", "fill-available"
-];
 const FIXTURE_DIR = path.join(__dirname, "viewport-fixtures");
 const EXTENSION_DIR = path.join(__dirname, "../extension");
 const CONTENT_TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
@@ -180,7 +176,14 @@ async function runFixture(browser, base, name, scripts, archives) {
 }
 
 (async () => {
-  const selected = process.argv[3] ? process.argv[3].split(",") : FIXTURES;
+  // Every .html file in the fixture folder is a fixture; the .css files are
+  // their sub-resources.
+  const selected = process.argv[3]
+    ? process.argv[3].split(",")
+    : (await fs.readdir(FIXTURE_DIR))
+      .filter((file) => file.endsWith(".html"))
+      .map((file) => file.slice(0, -".html".length))
+      .sort();
   const archives = new Map();
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");

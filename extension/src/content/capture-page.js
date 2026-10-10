@@ -48,8 +48,9 @@
   // The properties a percentage resolves against the viewport on the root
   // element and on an absolute box of the initial containing block.
   const ROOT_HEIGHT_PROPERTIES = ["height", "min-height", "max-height"];
-  // The sizing keywords that fill the containing block, as Typed OM reports them.
-  const FILL_KEYWORD = /^(?:-webkit-fill-available|-moz-available|fill-available|stretch)$/i;
+  // The sizing keywords that fill the containing block, as Chromium's Typed OM
+  // reports them.
+  const FILL_KEYWORD = /^(?:-webkit-fill-available|stretch)$/i;
 
   // Shared viewport-height rewriter (src/lib/viewport-units.js), which the
   // popup injects before this script. If the lib is missing (this script
@@ -58,8 +59,9 @@
     typeof FDViewportUnits === "object" && FDViewportUnits !== null
       ? FDViewportUnits
       : null;
-  // The capture-time viewport. The freeze bakes its height into the archive.
-  const layoutWidth = window.innerWidth;
+  // The capture-time viewport. The freeze bakes its height into the archive;
+  // the width is recorded in the meta and sizes the media probe only.
+  const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const rootVertical = rootWritingModeIsVertical();
   // The :root custom properties every rewritten length resolves against. Empty
@@ -75,7 +77,7 @@
     url: document.URL,
     title: document.title,
     capture_ts: capturedAt.toISOString(),
-    viewport_width: layoutWidth,
+    viewport_width: viewportWidth,
     viewport_height: viewportHeight,
     freeze_dry_version: FREEZE_DRY_VERSION
   };
@@ -824,7 +826,7 @@
   // captured size instead. Made only then, after the clone exists, and removed
   // when the capture ends. null where neither has the captured size.
   function captureSizedView() {
-    if (window.innerWidth === layoutWidth && window.innerHeight === viewportHeight) {
+    if (window.innerWidth === viewportWidth && window.innerHeight === viewportHeight) {
       return window;
     }
     if (!mediaProbe) {
@@ -833,7 +835,7 @@
       mediaProbe.setAttribute("tabindex", "-1");
       for (const [name, value] of [
         ["position", "fixed"], ["left", "-100000px"], ["top", "0px"],
-        ["width", layoutWidth + "px"], ["height", viewportHeight + "px"],
+        ["width", viewportWidth + "px"], ["height", viewportHeight + "px"],
         ["border", "0px"], ["visibility", "hidden"], ["pointer-events", "none"]
       ]) {
         mediaProbe.style.setProperty(name, value, "important");
@@ -841,7 +843,7 @@
       (document.body || document.documentElement).appendChild(mediaProbe);
     }
     const view = mediaProbe.contentWindow;
-    return view && view.innerWidth === layoutWidth && view.innerHeight === viewportHeight
+    return view && view.innerWidth === viewportWidth && view.innerHeight === viewportHeight
       ? view
       : null;
   }
@@ -981,11 +983,12 @@
     return /px$/.test(style.height) ? style.height : null;
   }
 
-  // Applies the census to the clone: each axis change gets its own vb/vi
-  // variables and re-declares its vb/vi custom properties inline, and each
-  // differing pseudo-element gets a rule keyed by AXIS_ATTRIBUTE, which is
-  // returned for the injected style. Both only where the archive uses vb or vi
-  // at all. A path that no longer resolves is skipped, not guessed at.
+  // Applies the census to the clone. A recorded inline size is always pinned as
+  // the box's height, whatever units the page uses. Each axis change gets its
+  // own vb/vi variables and re-declares its vb/vi custom properties inline, and
+  // each differing pseudo-element gets a rule keyed by AXIS_ATTRIBUTE, which is
+  // returned for the injected style; those two only where the archive uses vb
+  // or vi at all. A path that no longer resolves is skipped, not guessed at.
   function applyWritingModeAxes(doc, entries) {
     const logical = carriesLogicalUnits(doc);
     const rules = [];

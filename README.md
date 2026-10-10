@@ -109,15 +109,17 @@ pass its module directory as the first argument:
 
 ## Viewport-height regression test
 
-`tests/viewport-height.cjs` captures each page in `tests/viewport-fixtures/`
-in Chromium at 1000×800, reopens the archive, and measures every marked box.
+`tests/viewport-height.cjs` captures each `.html` page in
+`tests/viewport-fixtures/` in Chromium at 1000×800, reopens the archive, and
+measures every marked box (`data-viewport-check`).
 The archive must match the live page at the capture viewport, keep that
 geometry at window heights 600/1200/1408/2400, and match the live page at
 1300×800 (the width stays live). Run it the same way as the form test:
 `node tests/viewport-height.cjs [/path/to/node_modules/playwright]`. Add a
 comma-separated list of fixture names as a second argument to run a subset.
-Markers that the live page never moves in Chromium are reported `INERT`; they
-count as neither pass nor fail.
+A marker that the live page never moves in Chromium tests nothing there. If
+its archive does not drift either, it is reported `INERT` (neither pass nor
+fail), unless it carries `data-viewport-guard`, which makes it a `PASS`.
 
 ## Permissions
 
@@ -159,6 +161,8 @@ count as neither pass nor fail.
   resolving its own CSS against its own frame box, which the archive holds at
   its captured size. Media queries on `orientation` and `aspect-ratio` keep
   their capture-time answer, also when the archive opens at a different width.
+  Height media are frozen in stylesheets and in `<style media>` / `<link
+  media>` attributes only; a `<picture><source media>` keeps its own query.
   Fixed-position elements still attach to the window (a bottom bar sits at
   the bottom of whatever window opens the file). The freeze reads the computed
   style of every element, so very large pages take longer to capture.
