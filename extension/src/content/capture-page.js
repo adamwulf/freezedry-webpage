@@ -46,7 +46,7 @@
   const AXIS_ATTRIBUTE = "data-freezedry-axis";
   const AXIS_LAYER = "freezedry-axis";
   // The properties a percentage resolves against the viewport on the root
-  // element and on an absolute box of the initial containing block.
+  // element (see collectRootPercentageHeights).
   const ROOT_HEIGHT_PROPERTIES = ["height", "min-height", "max-height"];
   // The sizing keywords that fill the containing block, as Chromium's Typed OM
   // reports them.
@@ -1061,12 +1061,22 @@
   // ancestor takes the INITIAL containing block as its containing block, and
   // that is viewport-sized: a percentage top, height, min-height or
   // max-height, a bottom anchor and a top+bottom stretch all re-resolve
-  // against the window. Such a box keeps its capture-time used top and height
-  // instead; its horizontal axis stays live. Typed OM, like the root bake: a
-  // percentage survives as one, and an inset never declared stays `auto` where
-  // getComputedStyle would resolve it to a used px.
+  // against the window. Such a box keeps its capture-time vertical geometry
+  // instead. A percentage top or a centered box keeps its used top. A bottom
+  // anchor keeps its bottom EDGE, not its top: its height can follow content
+  // that the live width reflows. A percentage height or a stretch keeps its
+  // used height, and a percentage min-height or max-height the px it resolved
+  // to, so content can still grow the box. The horizontal axis stays live.
+  // Typed OM, like the root bake: a percentage survives as one, and an inset
+  // never declared stays `auto` where getComputedStyle would resolve it to a
+  // used px.
   function collectInitialContainingBlockPins() {
     const pins = [];
+    const base = percentageHeightBase(document.documentElement, document.body,
+      document.compatMode === "BackCompat");
+    if (!base) {
+      return pins;
+    }
     for (const element of document.querySelectorAll("*")) {
       if (element === document.documentElement ||
         typeof element.computedStyleMap !== "function") {
@@ -1085,33 +1095,55 @@
       // then centers it in the ICB (inset: 0; margin: auto).
       const centers = top !== "auto" && bottom !== "auto" && height !== "auto" &&
         (marginTop === "auto" || String(map.get("margin-bottom")) === "auto");
-      const pinsTop = top.indexOf("%") >= 0 || (top === "auto" && bottom !== "auto") || centers;
-      const pinsHeight = ROOT_HEIGHT_PROPERTIES.some(function (property) {
-        return String(map.get(property)).indexOf("%") >= 0;
-      }) || (height === "auto" && top !== "auto" && bottom !== "auto");
-      // getComputedStyle resolves a positioned box's top and margins to their
-      // used px, and height to the used height under the box's own box-sizing.
+      const pinsTop = top.indexOf("%") >= 0 || centers;
+      const anchorsBottom = top === "auto" && bottom !== "auto";
+      const pinsHeight = height.indexOf("%") >= 0 ||
+        (height === "auto" && top !== "auto" && bottom !== "auto");
+      // getComputedStyle resolves a positioned box's insets and margins to
+      // their used px, and height to the used height under the box's own
+      // box-sizing.
       const pin = {
         ...elementFingerprint(element),
         top: pinsTop && /px$/.test(style.top) ? style.top : null,
         marginTop: pinsTop && marginTop === "auto" && /px$/.test(style.marginTop)
           ? style.marginTop
           : null,
-        height: pinsHeight && /px$/.test(style.height) ? style.height : null
+        bottom: anchorsBottom && /px$/.test(style.bottom)
+          ? bottomEdgeInset(base - parseFloat(style.bottom))
+          : null,
+        height: pinsHeight && /px$/.test(style.height) ? style.height : null,
+        minHeight: resolvedPercentage(map, "min-height", base),
+        maxHeight: resolvedPercentage(map, "max-height", base)
       };
-      if (pin.path !== null && (pin.top !== null || pin.height !== null)) {
+      if (pin.path !== null && (pin.top !== null || pin.bottom !== null ||
+        pin.height !== null || pin.minHeight !== null || pin.maxHeight !== null)) {
         pins.push(pin);
       }
     }
     return pins;
   }
 
+  // A bottom inset that keeps a box's bottom edge `edge` px below the top of
+  // the initial containing block, whatever the window height: the inset's
+  // percentage resolves against that same height.
+  function bottomEdgeInset(edge) {
+    return edge >= 0
+      ? "calc(100% - " + cssPixels(edge) + ")"
+      : "calc(100% + " + cssPixels(-edge) + ")";
+  }
+
+  // The px a percentage property resolved to against `base`, or null when it
+  // holds no percentage (or one in a shape resolvePercentage does not take).
+  function resolvedPercentage(map, property, base) {
+    const computed = String(map.get(property));
+    return computed.indexOf("%") >= 0 ? resolvePercentage(computed, base) : null;
+  }
+
   // Inline and !important, which outranks even an !important stylesheet rule.
-  // A pinned top drops the bottom inset, or a bottom-anchored auto-height box
-  // would stretch between the two, and takes an auto top margin's used px with
-  // it, or a centered box would land at its inset; transforms are left as
-  // authored. A pinned height drops the clamps, which would otherwise
-  // re-resolve their percentages.
+  // A pinned top drops the bottom inset, so the top alone places the box, and
+  // takes an auto top margin's used px with it, or a centered box would land
+  // at its inset; transforms are left as authored. A bottom anchor keeps its
+  // authored auto top.
   function applyInitialContainingBlockPins(doc, pins) {
     for (const pin of pins) {
       const element = resolveFingerprint(doc, pin);
@@ -1126,10 +1158,17 @@
           style.setProperty("margin-top", pin.marginTop, "important");
         }
       }
+      if (pin.bottom !== null) {
+        style.setProperty("bottom", pin.bottom, "important");
+      }
       if (pin.height !== null) {
         style.setProperty("height", pin.height, "important");
-        style.setProperty("min-height", "0", "important");
-        style.setProperty("max-height", "none", "important");
+      }
+      if (pin.minHeight !== null) {
+        style.setProperty("min-height", pin.minHeight, "important");
+      }
+      if (pin.maxHeight !== null) {
+        style.setProperty("max-height", pin.maxHeight, "important");
       }
     }
   }

@@ -2,14 +2,18 @@
 // Requires Playwright and its Chromium browser; no extension build is needed.
 //
 // Captures each .html page in tests/viewport-fixtures/ (or only the named ones)
-// with the real capture script
-// (plus the viewport-units lib the popup injects) at the CAPTURE viewport,
-// reopens the archive, and measures every [data-viewport-check] box. Per marker:
+// with the real capture script (plus the viewport-units lib the popup injects)
+// at the CAPTURE viewport, reopens the archive, and measures every
+// [data-viewport-check] box. Per marker:
 //
 // - the archive at the capture viewport and at every RENDER_HEIGHTS height must
 //   equal the live page at the capture viewport (the height is frozen);
-// - the archive at WIDE_WIDTH x the capture height must equal the live page at
-//   that same viewport (the width stays live).
+// - the archive at each LIVE_WIDTHS width x the capture height must equal the
+//   live page at that same viewport (the width stays live). A fixture whose
+//   <html> carries data-viewport-orientation-frozen sizes boxes by orientation
+//   or aspect-ratio queries, which keep their capture-time answer (a
+//   documented limit) and move every box below them, so it is checked only at
+//   widths that keep the capture's landscape orientation.
 //
 // A marker the live page never moves across the render heights exercises
 // nothing in this engine: without drift it is reported INERT, unless it carries
@@ -25,9 +29,9 @@ const { chromium } = require(process.argv[2] || "playwright");
 
 const CAPTURE = { width: 1000, height: 800 };
 const RENDER_HEIGHTS = [600, 1200, 1408, 2400];
-// Wider than the capture, so the frozen orientation and aspect-ratio answers
-// (landscape, at least 1/1) still hold there; see the README's known limits.
-const WIDE_WIDTH = 1300;
+// One wider than the capture, and one narrower than the capture HEIGHT, where
+// vmin follows the width and the live page turns portrait.
+const LIVE_WIDTHS = [1300, 700];
 const TOLERANCE_PX = 0.5;
 const FIXTURE_DIR = path.join(__dirname, "viewport-fixtures");
 const EXTENSION_DIR = path.join(__dirname, "../extension");
@@ -116,10 +120,16 @@ async function runFixture(browser, base, name, scripts, archives) {
   try {
     await page.goto(`${base}/fixtures/${name}.html`);
     const markers = await page.evaluate(describeMarkers);
+    if (markers.length === 0) {
+      return { name, error: "the fixture has no [data-viewport-check] markers (is the name right?)", markers };
+    }
     const expected = await measureAt(page, CAPTURE);
     const originalMarkup = await page.evaluate(() => document.documentElement.outerHTML);
     const resizeTo = await page.evaluate(() => Number(
       document.documentElement.getAttribute("data-viewport-resize-during-capture")) || 0);
+    const orientationFrozen = await page.evaluate(() =>
+      document.documentElement.hasAttribute("data-viewport-orientation-frozen"));
+    const liveWidths = LIVE_WIDTHS.filter((width) => !orientationFrozen || width >= CAPTURE.height);
     let resized = false;
     await page.exposeFunction("resizeDuringCapture", async () => {
       if (resizeTo && !resized) {
@@ -129,7 +139,11 @@ async function runFixture(browser, base, name, scripts, archives) {
     });
     const capture = await page.evaluate(captureInPage, { ...scripts, base });
     if (!capture.result?.ok || !capture.html) {
-      return { name, error: JSON.stringify(capture.result), markers: [] };
+      return {
+        name,
+        error: "the capture did not complete — " + (JSON.stringify(capture.result) || "no capture result"),
+        markers: []
+      };
     }
     assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup,
       `${name}: the capture leaves the live markup untouched`);
@@ -138,7 +152,10 @@ async function runFixture(browser, base, name, scripts, archives) {
     for (const height of RENDER_HEIGHTS) {
       live[height] = await measureAt(page, { width: CAPTURE.width, height });
     }
-    const liveWide = await measureAt(page, { width: WIDE_WIDTH, height: CAPTURE.height });
+    const liveAtWidth = {};
+    for (const width of liveWidths) {
+      liveAtWidth[width] = await measureAt(page, { width, height: CAPTURE.height });
+    }
 
     archives.set(name, capture.html);
     await page.setViewportSize(CAPTURE);
@@ -147,7 +164,10 @@ async function runFixture(browser, base, name, scripts, archives) {
     for (const height of RENDER_HEIGHTS) {
       archive[height] = await measureAt(page, { width: CAPTURE.width, height });
     }
-    const archiveWide = await measureAt(page, { width: WIDE_WIDTH, height: CAPTURE.height });
+    const archiveAtWidth = {};
+    for (const width of liveWidths) {
+      archiveAtWidth[width] = await measureAt(page, { width, height: CAPTURE.height });
+    }
 
     return {
       name,
@@ -163,8 +183,12 @@ async function runFixture(browser, base, name, scripts, archives) {
             moved = moved || !sameBox(atCapture, live[height][marker.id]);
           }
         }
-        if (!sameBox(liveWide[marker.id], archiveWide[marker.id])) {
-          drifts.push(`width ${WIDE_WIDTH}: ${describeDelta(liveWide[marker.id], archiveWide[marker.id])}`);
+        for (const width of liveWidths) {
+          const liveBox = liveAtWidth[width][marker.id];
+          const archivedBox = archiveAtWidth[width][marker.id];
+          if (!sameBox(liveBox, archivedBox)) {
+            drifts.push(`width ${width}: ${describeDelta(liveBox, archivedBox)}`);
+          }
         }
         const status = drifts.length ? "FAIL" : (moved || marker.guard ? "PASS" : "INERT");
         return { ...marker, status, drifts };
@@ -214,13 +238,13 @@ async function runFixture(browser, base, name, scripts, archives) {
       lib: await fs.readFile(path.join(EXTENSION_DIR, "src/lib/viewport-units.js"), "utf8"),
       source: await fs.readFile(path.join(EXTENSION_DIR, "src/content/capture-page.js"), "utf8")
     };
-    const summary = { PASS: 0, FAIL: 0, INERT: 0, captureFailures: 0 };
+    const summary = { PASS: 0, FAIL: 0, INERT: 0, fixtureErrors: 0 };
     for (const name of selected) {
       const fixture = await runFixture(browser, base, name, scripts, archives);
       console.log("");
       if (fixture.error) {
-        summary.captureFailures += 1;
-        console.log(`FAIL  ${name}: the capture did not complete — ${fixture.error}`);
+        summary.fixtureErrors += 1;
+        console.log(`FAIL  ${name}: ${fixture.error}`);
         continue;
       }
       console.log(name);
@@ -231,9 +255,9 @@ async function runFixture(browser, base, name, scripts, archives) {
           marker.drifts.map((drift) => "\n        " + drift).join(""));
       }
     }
-    const ok = summary.FAIL === 0 && summary.captureFailures === 0;
+    const ok = summary.FAIL === 0 && summary.fixtureErrors === 0;
     console.log(`\n${ok ? "PASS" : "FAIL"}: pass=${summary.PASS} fail=${summary.FAIL} ` +
-      `inert=${summary.INERT} captureFailures=${summary.captureFailures}`);
+      `inert=${summary.INERT} fixtureErrors=${summary.fixtureErrors}`);
     if (!ok) {
       process.exitCode = 1;
     }

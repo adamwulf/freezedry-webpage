@@ -114,7 +114,10 @@ pass its module directory as the first argument:
 measures every marked box (`data-viewport-check`).
 The archive must match the live page at the capture viewport, keep that
 geometry at window heights 600/1200/1408/2400, and match the live page at
-1300×800 (the width stays live). Run it the same way as the form test:
+1300×800 and 700×800 (the width stays live). A fixture whose `<html>` carries
+`data-viewport-orientation-frozen` uses orientation or aspect-ratio queries,
+which keep their capture-time answer, so it skips the 700-wide (portrait)
+check. Run it the same way as the form test:
 `node tests/viewport-height.cjs [/path/to/node_modules/playwright]`. Add a
 comma-separated list of fixture names as a second argument to run a subset.
 A marker that the live page never moves in Chromium tests nothing there. If
