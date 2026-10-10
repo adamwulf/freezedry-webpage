@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <title>Initial containing block</title>
 <style>
-/* No positioned, transformed or filtered ancestor: each .abs box's containing block
-   is the initial containing block, which is the viewport. */
+/* Each top-level absolute box has no positioned, transformed or filtered ancestor,
+   so its containing block is the initial containing block, which is the viewport.
+   The guards at the end (#contained and the .host badges) sit inside an ancestor
+   that is their containing block instead, so the freeze must leave them alone. */
 html, body { margin: 0; padding: 0; }
 .abs { position: absolute; width: 10px; background: #ccf; }
 #icb-top-percent { top: 25%; left: 0; height: 20px; }
@@ -27,9 +29,16 @@ html, body { margin: 0; padding: 0; }
 #icb-padding-stretch { top: 10px; bottom: 10px; left: 240px; padding: 5% 0; }
 #icb-image { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
 #positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
-/* Static, but the translate property alone makes it the containing block. */
-#translated { translate: 0 0; margin-left: 420px; width: 100px; height: 200px; background: #eee; }
-#translated-badge { bottom: 8px; left: 0; height: 20px; }
+/* Static hosts that each contain their badge through one property alone, while
+   computed transform still reads "none". */
+.host { margin-left: 420px; width: 100px; height: 100px; background: #eee; }
+.host > .abs { bottom: 8px; left: 0; height: 20px; }
+#translated { translate: 0 0; }
+#rotated { rotate: 0deg; }
+#scaled { scale: 1; }
+#preserve-3d { transform-style: preserve-3d; }
+#offset-path { offset-path: path("M0 0"); }
+#will-change { will-change: translate; }
 #contained { top: 10%; left: 0; height: 50%; }
 #tail { height: 5000px; }
 </style>
@@ -52,7 +61,12 @@ html, body { margin: 0; padding: 0; }
 <div id="icb-padding-stretch" class="abs" data-viewport-check="a top + bottom stretch with width-based percentage padding"></div>
 <img id="icb-image" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2000' height='1000'%3E%3Crect width='2000' height='1000' fill='%23cfc'/%3E%3C/svg%3E" data-viewport-check="an image centered by inset: 0 and auto margins, sized by max-width and max-height">
 <div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
-<div id="translated"><div id="translated-badge" class="abs" data-viewport-check="a bottom anchor inside a static ancestor with the translate property, not the ICB" data-viewport-guard></div></div>
+<div id="translated" class="host"><div id="translated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with translate, not the ICB" data-viewport-guard></div></div>
+<div id="rotated" class="host"><div id="rotated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with rotate, not the ICB" data-viewport-guard></div></div>
+<div id="scaled" class="host"><div id="scaled-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with scale, not the ICB" data-viewport-guard></div></div>
+<div id="preserve-3d" class="host"><div id="preserve-3d-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with transform-style: preserve-3d, not the ICB" data-viewport-guard></div></div>
+<div id="offset-path" class="host"><div id="offset-path-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with offset-path, not the ICB" data-viewport-guard></div></div>
+<div id="will-change" class="host"><div id="will-change-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with will-change: translate, not the ICB" data-viewport-guard></div></div>
 <div id="tail"></div>
 </body>
 </html>
