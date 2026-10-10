@@ -19,7 +19,8 @@ html, body { margin: 0; padding: 0; }
 @media screen and (min-width: 600px) and (max-height: 1000px) { #mq-mixed { height: 60px; } }
 @media not all and (min-height: 1000px) { #mq-not { height: 60px; } }
 @supports (display: grid) { @media (min-height: 1000px) { #mq-nested { height: 60px; } } }
-@media (min-width: 600px) { #mq-width { height: 60px; } }
+/* False at the 1000 capture width, true at the 1300 width check. */
+@media (min-width: 1200px) { #mq-width { height: 60px; } }
 @media print { #mq-print { height: 60px; } }
 #tail { height: 5000px; }
 </style>

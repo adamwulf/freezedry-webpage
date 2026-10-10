@@ -120,9 +120,10 @@ which keep their capture-time answer, so it skips the 700-wide (portrait)
 check. Run it the same way as the form test:
 `node tests/viewport-height.cjs [/path/to/node_modules/playwright]`. Add a
 comma-separated list of fixture names as a second argument to run a subset.
-A marker that the live page never moves in Chromium tests nothing there. If
-its archive does not drift either, it is reported `INERT` (neither pass nor
-fail), unless it carries `data-viewport-guard`, which makes it a `PASS`.
+A marker that the live page never moves across the window heights tests
+nothing about the height freeze in Chromium. If its archive does not drift at
+any height or width either, it is reported `INERT` (neither pass nor fail),
+unless it carries `data-viewport-guard`, which makes it a `PASS`.
 
 ## Permissions
 

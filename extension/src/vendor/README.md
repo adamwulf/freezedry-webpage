@@ -31,7 +31,7 @@ returns.
 
 ### freeze-dry internals that `capture-page.js` depends on
 
-The viewport-height freeze in `capture-page.js` depends on three behaviors of
+The viewport-height freeze in `capture-page.js` depends on four behaviors of
 freeze-dry 1.0.0. They are not documented API, so a replacement bundle can
 break them without an error:
 
@@ -43,6 +43,10 @@ break them without an error:
 3. `freezeDry()` clones the document synchronously, before its first `await`.
    The censuses taken just before the call record element paths that must
    match the clone. The form-value snapshot depends on this too.
+4. A crawled stylesheet ends up as a base64 `data:text/css` URL (with an
+   optional `charset=utf-8`), in a `<link href>` or an `@import`. The freeze
+   decodes that form to freeze the sheet's media queries
+   (`decodeFrozenStylesheet`); any other form is left as it is.
 
 After you replace the bundle, run `tests/viewport-height.cjs` and
 `tests/form-values.cjs` (see the top-level README).
