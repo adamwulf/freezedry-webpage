@@ -28,6 +28,13 @@ html, body { margin: 0; padding: 0; }
 #icb-centered-max { top: 0; bottom: 0; left: 220px; margin: auto 0; max-height: 300px; }
 #icb-padding-stretch { top: 10px; bottom: 10px; left: 240px; padding: 5% 0; }
 #icb-image { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
+#icb-fill { top: 0; left: 260px; height: 100vh; height: -webkit-fill-available; }
+#icb-stretch-keyword { top: 0; left: 270px; height: 10px; height: stretch; }
+/* 640px at the capture, clamped to 500px by the 1000px width; 640px at 1300 wide. */
+#icb-vw-clamp { top: 0; left: 280px; height: 80%; max-height: 50vw; }
+/* A transform does not apply to a plain inline box, so its badge is an ICB box. */
+#inline-host { transform: translateX(0); }
+#inline-badge { top: 30%; left: 290px; height: 20px; }
 #positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
 /* Static hosts that each contain their badge through one property alone, while
    computed transform still reads "none". */
@@ -60,6 +67,10 @@ html, body { margin: 0; padding: 0; }
 <div id="icb-centered-max" class="abs" data-viewport-check="a box centered by inset and auto margins, its auto height clamped by a px max-height"></div>
 <div id="icb-padding-stretch" class="abs" data-viewport-check="a top + bottom stretch with width-based percentage padding"></div>
 <img id="icb-image" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2000' height='1000'%3E%3Crect width='2000' height='1000' fill='%23cfc'/%3E%3C/svg%3E" data-viewport-check="an image centered by inset: 0 and auto margins, sized by max-width and max-height">
+<div id="icb-fill" class="abs" data-viewport-check="height: -webkit-fill-available"></div>
+<div id="icb-stretch-keyword" class="abs" data-viewport-check="height: stretch"></div>
+<div id="icb-vw-clamp" class="abs" data-viewport-check="a percentage height clamped by a vw max-height"></div>
+<span id="inline-host"><span id="inline-badge" class="abs" data-viewport-check="a percentage top inside a plain inline span with a transform"></span></span>
 <div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
 <div id="translated" class="host"><div id="translated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with translate, not the ICB" data-viewport-guard></div></div>
 <div id="rotated" class="host"><div id="rotated-badge" class="abs" data-viewport-check="a bottom anchor inside a static host with rotate, not the ICB" data-viewport-guard></div></div>

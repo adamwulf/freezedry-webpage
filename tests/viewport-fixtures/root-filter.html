@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Root filter</title>
+<style>
+/* A filter on the root does not make it a containing block: the boxes below still
+   resolve against the initial containing block. */
+html { filter: grayscale(1); }
+html, body { margin: 0; padding: 0; }
+.abs { position: absolute; width: 10px; background: #ccf; }
+#filter-top { top: 25%; left: 0; height: 20px; }
+#filter-bottom { bottom: 0; left: 20px; height: 30px; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="filter-top" class="abs" data-viewport-check="a percentage top under a filtered root"></div>
+<div id="filter-bottom" class="abs" data-viewport-check="a bottom anchor under a filtered root"></div>
+<div id="tail"></div>
+</body>
+</html>

@@ -1065,12 +1065,13 @@
   // capture-time vertical frame instead, never a used height that content
   // could change: a percentage top becomes its used px, a bottom inset keeps
   // the bottom EDGE where it was, and a percentage height, min-height or
-  // max-height becomes the px it resolved to. Stretching, centering, an
-  // image's aspect ratio and width-based padding then resolve inside the same
-  // frame as at capture, at whatever width the archive opens; the horizontal
-  // axis stays live. Typed OM, like the root bake: a percentage survives as
-  // one, and an inset never declared stays `auto` where getComputedStyle would
-  // resolve it to a used px.
+  // max-height becomes the px it resolved to (a fill keyword, which fills the
+  // frame, the used height). Stretching, centering, an image's aspect ratio
+  // and width-based padding then resolve inside the same frame as at capture,
+  // at whatever width the archive opens; the horizontal axis stays live.
+  // Typed OM, like the root bake: a percentage survives as one, and an inset
+  // never declared stays `auto` where getComputedStyle would resolve it to a
+  // used px.
   function collectInitialContainingBlockPins() {
     const pins = [];
     const base = percentageHeightBase(document.documentElement, document.body,
@@ -1090,19 +1091,16 @@
       const map = element.computedStyleMap();
       const top = String(map.get("top"));
       const bottom = String(map.get("bottom"));
-      // getComputedStyle resolves a positioned box's insets to their used px,
-      // and height to the used height under the box's own box-sizing.
+      // getComputedStyle resolves a positioned box's insets to their used px.
       const pin = {
         ...elementFingerprint(element),
         top: top.indexOf("%") >= 0 && /px$/.test(style.top) ? style.top : null,
-        bottom: bottom !== "auto" && /px$/.test(style.bottom)
+        bottom: bottom !== "auto" && bottomInsetMatchesLayout(element, style, base)
           ? bottomEdgeInset(base - parseFloat(style.bottom))
           : null,
-        height: String(map.get("height")).indexOf("%") >= 0 && /px$/.test(style.height)
-          ? style.height
-          : null,
-        minHeight: resolvedPercentage(map, "min-height", base),
-        maxHeight: resolvedPercentage(map, "max-height", base)
+        height: frozenHeight(map, "height", style, base),
+        minHeight: frozenHeight(map, "min-height", style, base),
+        maxHeight: frozenHeight(map, "max-height", style, base)
       };
       if (pin.path !== null && (pin.top !== null || pin.bottom !== null ||
         pin.height !== null || pin.minHeight !== null || pin.maxHeight !== null)) {
@@ -1121,10 +1119,30 @@
       : "calc(100% + " + cssPixels(-edge) + ")";
   }
 
-  // The px a percentage property resolved to against `base`, or null when it
-  // holds no percentage (or one in a shape resolvePercentage does not take).
-  function resolvedPercentage(map, property, base) {
-    const computed = String(map.get(property));
+  // Whether the used bottom inset describes where the box really ends. offsetTop
+  // is relative to the initial containing block for a box whose offsetParent is
+  // body (CSSOM View) and ignores transforms. They disagree for an inset that
+  // anchor() resolves, which computes to a px measured against the document
+  // rather than the ICB; pinning that px would move the box at any size, so it
+  // is left as authored.
+  function bottomInsetMatchesLayout(element, style, base) {
+    if (!/px$/.test(style.bottom) || typeof element.offsetTop !== "number") {
+      return false;
+    }
+    const edge = element.offsetTop + element.offsetHeight +
+      (parseFloat(style.marginBottom) || 0);
+    return Math.abs(edge - (base - parseFloat(style.bottom))) <= 1.5;
+  }
+
+  // The frozen value of a height property, or null to keep it as authored: a
+  // percentage becomes the px it resolved to against `base` (null for a shape
+  // resolvePercentage does not take), and a fill keyword the used height, like
+  // the root bake.
+  function frozenHeight(map, property, style, base) {
+    const computed = String(map.get(property)).trim();
+    if (FILL_KEYWORD.test(computed)) {
+      return /px$/.test(style.height) ? style.height : null;
+    }
     return computed.indexOf("%") >= 0 ? resolvePercentage(computed, base) : null;
   }
 
@@ -1163,16 +1181,18 @@
   // the ICB pins write a bottom calc() and percentages measured against the
   // ICB. Each trigger below was measured in Chromium. The individual transform
   // properties (translate, rotate, scale), preserve-3d and offset-path each
-  // contain abspos boxes while computed `transform` still reads "none".
-  // container-type does NOT (measured), so it is not on the list.
+  // contain abspos boxes while computed `transform` still reads "none". The
+  // transform family does not apply to a plain inline box, and a filter never
+  // makes the ROOT a containing block. container-type does NOT contain
+  // (measured), so it is not on the list.
   function absoluteContainingBlock(element) {
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       const style = window.getComputedStyle(ancestor);
-      const willChange = style.willChange || "";
-      // content-visibility auto/hidden contains abspos descendants even though
-      // computed `contain` still reads "none".
-      const contentVisibility = style.contentVisibility || "visible";
-      if (style.position !== "static" ||
+      // will-change is a comma-separated list of property names.
+      const willChange = new Set((style.willChange || "").split(",").map(function (name) {
+        return name.trim();
+      }));
+      const transforms = style.display !== "inline" && (
         style.transform !== "none" ||
         (style.translate && style.translate !== "none") ||
         (style.rotate && style.rotate !== "none") ||
@@ -1180,9 +1200,19 @@
         style.transformStyle === "preserve-3d" ||
         (style.offsetPath && style.offsetPath !== "none") ||
         style.perspective !== "none" ||
+        ["transform", "translate", "rotate", "scale", "perspective"].some(function (name) {
+          return willChange.has(name);
+        }));
+      const filters = ancestor !== document.documentElement && (
         (style.filter && style.filter !== "none") ||
         (style.backdropFilter && style.backdropFilter !== "none") ||
-        /\b(?:transform|translate|rotate|scale|perspective|filter)\b/.test(willChange) ||
+        willChange.has("filter") || willChange.has("backdrop-filter"));
+      // content-visibility auto/hidden contains abspos descendants even though
+      // computed `contain` still reads "none".
+      const contentVisibility = style.contentVisibility || "visible";
+      if (style.position !== "static" ||
+        transforms ||
+        filters ||
         contentVisibility === "auto" ||
         contentVisibility === "hidden" ||
         /\b(layout|paint|strict|content)\b/.test(style.contain || "")) {
