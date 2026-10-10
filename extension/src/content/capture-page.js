@@ -1065,8 +1065,9 @@
   // capture-time vertical frame instead, never a used height that content
   // could change: a percentage top becomes its used px, a bottom inset keeps
   // the bottom EDGE where it was, and a percentage height, min-height or
-  // max-height becomes the px it resolved to (a fill keyword, which fills the
-  // frame, the used height). Stretching, centering, an image's aspect ratio
+  // max-height becomes the px it resolved to (a fill-keyword height, which
+  // fills the frame whatever the content, its used height). Stretching,
+  // centering, an image's aspect ratio
   // and width-based padding then resolve inside the same frame as at capture,
   // at whatever width the archive opens; the horizontal axis stays live.
   // Typed OM, like the root bake: a percentage survives as one, and an inset
@@ -1098,9 +1099,9 @@
         bottom: bottom !== "auto" && bottomInsetMatchesLayout(element, style, base)
           ? bottomEdgeInset(base - parseFloat(style.bottom))
           : null,
-        height: frozenHeight(map, "height", style, base),
-        minHeight: frozenHeight(map, "min-height", style, base),
-        maxHeight: frozenHeight(map, "max-height", style, base)
+        height: frozenHeight(element, map, "height", base),
+        minHeight: frozenHeight(element, map, "min-height", base),
+        maxHeight: frozenHeight(element, map, "max-height", base)
       };
       if (pin.path !== null && (pin.top !== null || pin.bottom !== null ||
         pin.height !== null || pin.minHeight !== null || pin.maxHeight !== null)) {
@@ -1124,10 +1125,14 @@
   // body (CSSOM View) and ignores transforms. They disagree for an inset that
   // anchor() resolves, which computes to a px measured against the document
   // rather than the ICB; pinning that px would move the box at any size, so it
-  // is left as authored.
+  // is left as authored. An element with no offsetTop (an <svg> or MathML
+  // root) cannot be checked and is trusted.
   function bottomInsetMatchesLayout(element, style, base) {
-    if (!/px$/.test(style.bottom) || typeof element.offsetTop !== "number") {
+    if (!/px$/.test(style.bottom)) {
       return false;
+    }
+    if (typeof element.offsetTop !== "number") {
+      return true;
     }
     const edge = element.offsetTop + element.offsetHeight +
       (parseFloat(style.marginBottom) || 0);
@@ -1136,12 +1141,16 @@
 
   // The frozen value of a height property, or null to keep it as authored: a
   // percentage becomes the px it resolved to against `base` (null for a shape
-  // resolvePercentage does not take), and a fill keyword the used height, like
-  // the root bake.
-  function frozenHeight(map, property, style, base) {
+  // resolvePercentage does not take). A fill keyword on `height` becomes the
+  // used height, which is the frame's height whatever the content. On
+  // min-height or max-height the used height can be the content's instead,
+  // and freezing that would clip or pad the box at another width, so those
+  // are kept as authored (a documented limit).
+  function frozenHeight(element, map, property, base) {
     const computed = String(map.get(property)).trim();
     if (FILL_KEYWORD.test(computed)) {
-      return /px$/.test(style.height) ? style.height : null;
+      const pixels = property === "height" ? usedHeightPixels(element) : null;
+      return pixels === null ? null : cssPixels(pixels);
     }
     return computed.indexOf("%") >= 0 ? resolvePercentage(computed, base) : null;
   }
