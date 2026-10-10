@@ -8,7 +8,10 @@ formats:
   the file shows the page as it was at capture time, offline, in any browser.
   Current input and textarea values, checkbox/radio states, and single/multiple
   select choices are saved, including controls outside a `<form>` and in
-  readable same-origin frames loaded via `src`.
+  readable same-origin frames loaded via `src`. The viewport height is frozen
+  at its capture-time value: `vh`-family units, height media queries, a root
+  `height: 100%`, and boxes sized against the viewport keep the layout they
+  had at capture, in a window of any height. The width stays live.
 - **Export as Markdown** — one readable `.md` file. The extension extracts the
   article content (Readability) and converts it to GitHub-flavored Markdown
   (Turndown). A page that is not an article (a dashboard, a list) is converted
@@ -50,12 +53,18 @@ are committed as-is (see `extension/src/vendor/README.md`).
   `chrome.scripting.executeScript`.
 - `extension/src/content/capture-page.js` — the freeze-dry action. It loads
   the vendored freeze-dry bundle with a dynamic `import()`, snapshots the live
-  CSSOM, inlines every sub-resource, and downloads the `.html` from the page.
+  CSSOM, inlines every sub-resource, freezes the viewport height, and
+  downloads the `.html` from the page.
 - `extension/src/content/export-markdown.js` — the Markdown action
   (Readability → Turndown, image inlining, download).
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
+- `extension/src/lib/viewport-units.js` — the `FDViewportUnits` global, the
+  CSS rewriter for the freeze-dry action's viewport-height freeze. It rewrites
+  `vh`, `vmin`, `vmax`, `vb`, and `vi` lengths (and their `d`/`s`/`l` forms)
+  to `var()` lengths and freezes height media features. Ported from the
+  Allume extension.
 - `extension/src/background/serviceworker.js` — four jobs. First, the
   cross-origin fetch proxy: content scripts cannot read cross-origin
   sub-resources (CORS), so the worker fetches them with the extension's host
@@ -98,6 +107,18 @@ With Playwright and its Chromium browser installed, run
 pass its module directory as the first argument:
 `node tests/form-values.cjs /path/to/node_modules/playwright`.
 
+## Viewport-height regression test
+
+`tests/viewport-height.cjs` captures each page in `tests/viewport-fixtures/`
+in Chromium at 1000×800, reopens the archive, and measures every marked box.
+The archive must match the live page at the capture viewport, keep that
+geometry at window heights 600/1200/1408/2400, and match the live page at
+1300×800 (the width stays live). Run it the same way as the form test:
+`node tests/viewport-height.cjs [/path/to/node_modules/playwright]`. Add a
+comma-separated list of fixture names as a second argument to run a subset.
+Markers that the live page never moves in Chromium are reported `INERT`; they
+count as neither pass nor fail.
+
 ## Permissions
 
 - `action` with `default_popup` — the menu.
@@ -134,6 +155,13 @@ pass its module directory as the first argument:
   frames and shadow DOM is not captured. Inline (`srcdoc`) and `about:blank`
   frames have a pre-existing freeze-dry serialization limitation: quoted
   attributes are double-escaped, so their content is not reliably preserved.
+- The viewport-height freeze covers the top document only. A frame keeps
+  resolving its own CSS against its own frame box, which the archive holds at
+  its captured size. Media queries on `orientation` and `aspect-ratio` keep
+  their capture-time answer, also when the archive opens at a different width.
+  Fixed-position elements still attach to the window (a bottom bar sits at
+  the bottom of whatever window opens the file). The freeze reads the computed
+  style of every element, so very large pages take longer to capture.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
 - The PDF and PNG exports fail while DevTools (or another debugger) is

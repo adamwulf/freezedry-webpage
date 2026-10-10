@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Initial containing block</title>
+<style>
+/* No positioned, transformed or filtered ancestor: each .abs box's containing block
+   is the initial containing block, which is the viewport. */
+html, body { margin: 0; padding: 0; }
+.abs { position: absolute; width: 10px; background: #ccf; }
+#icb-top-percent { top: 25%; left: 0; height: 20px; }
+#icb-height-percent { top: 0; left: 20px; height: 50%; }
+#icb-stretched { top: 10px; bottom: 10px; left: 40px; }
+#icb-bottom { bottom: 0; left: 60px; height: 30px; }
+#icb-min-height { top: 0; left: 80px; min-height: 40%; }
+#icb-logical { inset-block-start: 10%; left: 100px; block-size: 20%; }
+#icb-calc { top: calc(50% - 20px); left: 120px; height: calc(10% + 5px); }
+#icb-centered { top: 50%; left: 140px; height: 40px; transform: translateY(-50%); }
+#icb-frame { position: absolute; top: 0; left: 160px; width: 10px; height: 100%; border: 0; }
+#icb-auto-margin { top: 0; bottom: 0; left: 200px; height: 100px; margin: auto 0; transform: translateX(5px); }
+#icb-px { top: 30px; left: 180px; height: 20px; }
+#positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
+#contained { top: 10%; left: 0; height: 50%; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="icb-top-percent" class="abs" data-viewport-check="a percentage top"></div>
+<div id="icb-height-percent" class="abs" data-viewport-check="a percentage height"></div>
+<div id="icb-stretched" class="abs" data-viewport-check="a top + bottom stretch"></div>
+<div id="icb-bottom" class="abs" data-viewport-check="a bottom anchor"></div>
+<div id="icb-min-height" class="abs" data-viewport-check="a percentage min-height"></div>
+<div id="icb-logical" class="abs" data-viewport-check="logical inset-block-start and block-size percentages"></div>
+<div id="icb-calc" class="abs" data-viewport-check="percentages inside calc()"></div>
+<div id="icb-centered" class="abs" data-viewport-check="top: 50% with the translateY(-50%) centering idiom"></div>
+<iframe id="icb-frame" srcdoc="<p>framed</p>" data-viewport-check="an iframe sized 100% against the initial containing block"></iframe>
+<div id="icb-auto-margin" class="abs" data-viewport-check="a px-sized box centered by inset: 0 and auto margins, with a transform"></div>
+<div id="icb-px" class="abs" data-viewport-check="px insets and size" data-viewport-guard></div>
+<div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
+<div id="tail"></div>
+</body>
+</html>

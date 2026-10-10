@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Root min-height calc</title>
+<style>
+html { min-height: calc(100% - 100px); position: relative; }
+body { margin: 0; }
+#footer { position: absolute; bottom: 0; left: 0; width: 100px; height: 40px; background: #cdc; }
+</style>
+</head>
+<body>
+<div id="footer" data-viewport-check="a footer at the bottom of a root sized by min-height: calc(100% - 100px)"></div>
+</body>
+</html>

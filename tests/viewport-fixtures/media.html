@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Height media conditions</title>
+<link rel="stylesheet" href="media-linked.css">
+<link rel="stylesheet" media="(max-height: 1000px)" href="media-attr.css">
+<style media="(min-height: 1000px)">#mq-style-attr { height: 60px; }</style>
+<style>
+/* Captured at 1000x800: landscape, aspect ratio 1.25, height under 1000px. Each
+   box is 20px tall unless its condition matches, then 60px. */
+html, body { margin: 0; padding: 0; }
+.box { width: 200px; height: 20px; background: #dcc; }
+@media (min-height: 1000px) { #mq-min-height { height: 60px; } }
+@media (max-height: 1000px) { #mq-max-height { height: 60px; } }
+@media (height > 1000px) { #mq-range { height: 60px; } }
+@media (orientation: landscape) { #mq-orientation { height: 60px; } }
+@media (min-aspect-ratio: 1/1) { #mq-aspect { height: 60px; } }
+@media screen and (min-width: 600px) and (max-height: 1000px) { #mq-mixed { height: 60px; } }
+@media not all and (min-height: 1000px) { #mq-not { height: 60px; } }
+@supports (display: grid) { @media (min-height: 1000px) { #mq-nested { height: 60px; } } }
+@media (min-width: 600px) { #mq-width { height: 60px; } }
+@media print { #mq-print { height: 60px; } }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="mq-min-height" class="box" data-viewport-check="@media (min-height)"></div>
+<div id="mq-max-height" class="box" data-viewport-check="@media (max-height)"></div>
+<div id="mq-range" class="box" data-viewport-check="@media (height &gt; …), range syntax"></div>
+<div id="mq-orientation" class="box" data-viewport-check="@media (orientation)"></div>
+<div id="mq-aspect" class="box" data-viewport-check="@media (min-aspect-ratio)"></div>
+<div id="mq-mixed" class="box" data-viewport-check="a media type, a width feature and a height feature together"></div>
+<div id="mq-not" class="box" data-viewport-check="a negated query"></div>
+<div id="mq-nested" class="box" data-viewport-check="@media nested in @supports"></div>
+<div id="mq-linked" class="box" data-viewport-check="@media in a linked stylesheet"></div>
+<div id="mq-in-import" class="box" data-viewport-check="@media in an @imported stylesheet"></div>
+<div id="mq-import-list" class="box" data-viewport-check="an @import media list"></div>
+<div id="mq-link-attr" class="box" data-viewport-check="a &lt;link media&gt; attribute"></div>
+<div id="mq-style-attr" class="box" data-viewport-check="a &lt;style media&gt; attribute"></div>
+<div id="mq-width" class="box" data-viewport-check="a width-only query, which the captured width keeps" data-viewport-guard></div>
+<div id="mq-print" class="box" data-viewport-check="a print query" data-viewport-guard></div>
+<div id="anchor" class="box" data-viewport-check="flow content below every media box"></div>
+<div id="tail"></div>
+</body>
+</html>

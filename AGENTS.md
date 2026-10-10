@@ -8,7 +8,7 @@ A Chrome extension (Manifest V3) that saves the current page in four formats: a 
 
 ## Development
 
-There is no build step, no package.json, and no lint. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional browser regression test for form capture is documented in README.md.
+There is no build step, no package.json, and no lint. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional browser regression tests for form capture and the viewport-height freeze are documented in README.md.
 
 To test a change:
 
@@ -22,7 +22,7 @@ Debug output: the service worker logs with the `[FreezeDry]` prefix (open its co
 
 One entry point: the popup (`extension/src/popup/popup.js`) checks the active tab, then sends each of the four actions down one of two paths.
 
-**Content-script path (freeze-dry HTML, Markdown).** The popup injects file groups in sequence with `chrome.scripting.executeScript` into the tab's isolated world: helper classic scripts first (they define the globals `FDImageOptimizer`, `Readability`, `TurndownService`, `turndownPluginGfm`), then the action script (`content/capture-page.js` or `content/export-markdown.js`). Each action script is one self-invoking async IIFE; its completion value is the result object the popup awaits.
+**Content-script path (freeze-dry HTML, Markdown).** The popup injects file groups in sequence with `chrome.scripting.executeScript` into the tab's isolated world: helper classic scripts first (they define the globals `FDImageOptimizer`, `FDViewportUnits`, `Readability`, `TurndownService`, `turndownPluginGfm`), then the action script (`content/capture-page.js` or `content/export-markdown.js`). Each action script is one self-invoking async IIFE; its completion value is the result object the popup awaits.
 
 **Service-worker path (PDF, PNG).** The popup sends `FD_EXPORT_PDF` / `FD_EXPORT_PNG` to `extension/src/background/serviceworker.js`. Only the worker can use `chrome.debugger`, which `Page.printToPDF` and `Page.captureScreenshot` require. The two exports share the measurement, pre-scroll, delivery, and saver helpers (the "shared export delivery" section of the worker).
 
@@ -40,6 +40,8 @@ Vendored libraries (`extension/src/vendor/` — read its README before you touch
 - `readability.js`, `turndown.js`, and `turndown-plugin-gfm.js` are classic scripts (plain globals) that the popup injects; they need no `web_accessible_resources` entry.
 
 Image optimization (`extension/src/lib/image-optimizer.js`): the shared `FDImageOptimizer` global mirrors the Allume extension's pipeline (jpeg/png re-encode to webp at 0.82, kept only when it saves enough bytes). One deliberate divergence: the Markdown export may downscale an image to its rendered size; freeze-dry must never resize, because intrinsic raster size participates in layout when the archived page reloads.
+
+Viewport-height freeze (`extension/src/lib/viewport-units.js` plus the "viewport-height freeze" section of `capture-page.js`): also ported from Allume. The archive renders as if its viewport height were always the capture height, while the width stays live. One deliberate divergence from Allume, which renders at the capture width: here the width-axis variables hold `1vw`, not capture-time px. The censuses must run immediately before the `freezeDry` call (paths must match the clone). Their applies run first in `dryResource`, before `materializeFormValues` and `resource.dry()` change the tree. The CSS rewrites run after `dry()` and after `materializeCssom`.
 
 ## Conventions
 

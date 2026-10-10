@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Viewport units</title>
+<link rel="stylesheet" href="units-linked.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.box { width: 200px; background: #ccd; }
+#vh { height: 10vh; }
+#vb-style { height: 20vb; }
+#vb-pseudo::before { content: ""; display: block; height: 10vb; }
+#min-block { min-block-size: 15vb; }
+#vb-calc { height: calc(5vb + 40px); }
+#vi-width { width: 50vi; height: 20px; }
+#vmin { height: 10vmin; }
+#vmax-width { width: 20vmax; height: 20px; }
+#anchor { height: 20px; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="vh" class="box" data-viewport-check="vh in a style element"></div>
+<div id="vb-style" class="box" data-viewport-check="vb in a style element"></div>
+<div id="dvb-linked" class="box" data-viewport-check="dvb in a linked stylesheet"></div>
+<div id="svb-imported" class="box" data-viewport-check="svb in an @imported stylesheet"></div>
+<div id="lvb-inline" class="box" style="height: 5lvb" data-viewport-check="lvb in an inline style attribute"></div>
+<div id="vb-pseudo" class="box" data-viewport-check="vb on a ::before pseudo-element"></div>
+<div id="min-block" class="box" data-viewport-check="vb on a logical min-block-size"></div>
+<div id="vb-calc" class="box" data-viewport-check="vb inside calc()"></div>
+<div id="vi-width" data-viewport-check="vi, the width axis in a horizontal box" data-viewport-guard></div>
+<div id="vmin" class="box" data-viewport-check="vmin, the smaller of the live width and the frozen height"></div>
+<div id="vmax-width" data-viewport-check="vmax as a width, the larger of the live width and the frozen height"></div>
+<div id="anchor" class="box" data-viewport-check="flow content below every unit box"></div>
+<div id="tail"></div>
+</body>
+</html>
