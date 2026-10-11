@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Element fill-available</title>
+<style>
+html, body { margin: 0; padding: 0; }
+#hero {
+    width: 300px; background: #fdc;
+    min-height: 100vh; min-height: -webkit-fill-available; min-height: stretch;
+}
+#after { width: 200px; height: 20px; background: #ccc; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="hero" data-viewport-check="a hero sized min-height: -webkit-fill-available under auto ancestors"></div>
+<div id="after" data-viewport-check="flow content below the hero"></div>
+<div id="tail"></div>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Initial containing block</title>
+<style>
+/* Each top-level absolute box has no positioned, transformed or filtered ancestor,
+   so its containing block is the initial containing block, which is the viewport.
+   The guards at the end (#contained and the .host badges) sit inside an ancestor
+   that is their containing block instead, so the freeze must leave them alone. */
+html, body { margin: 0; padding: 0; }
+.abs { position: absolute; width: 10px; background: #ccf; }
+#icb-top-percent { top: 25%; left: 0; height: 20px; }
+#icb-height-percent { top: 0; left: 20px; height: 50%; }
+#icb-stretched { top: 10px; bottom: 10px; left: 40px; }
+#icb-bottom { bottom: 0; left: 60px; height: 30px; }
+#icb-min-height { top: 0; left: 80px; min-height: 40%; }
+#icb-logical { inset-block-start: 10%; left: 100px; block-size: 20%; }
+#icb-calc { top: calc(50% - 20px); left: 120px; height: calc(10% + 5px); }
+#icb-centered { top: 50%; left: 140px; height: 40px; transform: translateY(-50%); }
+#icb-frame { position: absolute; top: 0; left: 160px; width: 10px; height: 100%; border: 0; }
+#icb-auto-margin { top: 0; bottom: 0; left: 200px; height: 100px; margin: auto 0; transform: translateX(5px); }
+#icb-px { top: 30px; left: 180px; height: 20px; }
+/* Text boxes whose height follows the live width: wrapping changes it. */
+.text { position: absolute; left: 300px; right: 0; font: 40px/40px monospace; background: #fcc; }
+#icb-bottom-text { bottom: 20px; }
+#icb-min-height-text { top: 0; min-height: 50%; }
+#icb-centered-max { top: 0; bottom: 0; left: 220px; margin: auto 0; max-height: 300px; }
+#icb-padding-stretch { top: 10px; bottom: 10px; left: 240px; padding: 5% 0; }
+#icb-image { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
+#icb-fill { top: 0; left: 260px; height: 100vh; height: -webkit-fill-available; }
+#icb-stretch-keyword { top: 0; left: 270px; height: 10px; height: stretch; }
+/* 640px at the capture, clamped to 500px by the 1000px width; 640px at 1300 wide. */
+#icb-vw-clamp { top: 0; left: 280px; height: 80%; max-height: 50vw; }
+/* A transform does not apply to a plain inline box, so its badge is an ICB box. */
+#inline-host { transform: translateX(0); }
+#inline-badge { top: 30%; left: 290px; height: 20px; }
+#positioned { position: relative; margin-left: 300px; width: 100px; height: 200px; }
+/* Static hosts that each contain their badge through one property alone, while
+   computed transform still reads "none". The badges use percentages, which only
+   the containing-block check protects: a bottom pin is also checked against the
+   layout, which already rejects it under a missed containing block. */
+.host { margin-left: 420px; width: 100px; height: 100px; background: #eee; }
+.host > .abs { top: 10%; left: 0; height: 20%; }
+#translated { translate: 0 0; }
+#rotated { rotate: 0deg; }
+#scaled { scale: 1; }
+#preserve-3d { transform-style: preserve-3d; }
+#offset-path { offset-path: path("M0 0"); }
+#will-change { will-change: translate; }
+#will-change-webkit { will-change: -webkit-transform; }
+#will-change-offset { will-change: offset-position; }
+#will-change-position { will-change: position; }
+#contained { top: 10%; left: 0; height: 50%; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="icb-top-percent" class="abs" data-viewport-check="a percentage top"></div>
+<div id="icb-height-percent" class="abs" data-viewport-check="a percentage height"></div>
+<div id="icb-stretched" class="abs" data-viewport-check="a top + bottom stretch"></div>
+<div id="icb-bottom" class="abs" data-viewport-check="a bottom anchor"></div>
+<div id="icb-min-height" class="abs" data-viewport-check="a percentage min-height"></div>
+<div id="icb-logical" class="abs" data-viewport-check="logical inset-block-start and block-size percentages"></div>
+<div id="icb-calc" class="abs" data-viewport-check="percentages inside calc()"></div>
+<div id="icb-centered" class="abs" data-viewport-check="top: 50% with the translateY(-50%) centering idiom"></div>
+<iframe id="icb-frame" srcdoc="<p>framed</p>" data-viewport-check="an iframe sized 100% against the initial containing block"></iframe>
+<div id="icb-auto-margin" class="abs" data-viewport-check="a px-sized box centered by inset: 0 and auto margins, with a transform"></div>
+<div id="icb-px" class="abs" data-viewport-check="px insets and size" data-viewport-guard></div>
+<div id="icb-bottom-text" class="text" data-viewport-check="a bottom anchor whose auto height follows wrapping text">lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet</div>
+<div id="icb-min-height-text" class="text" data-viewport-check="a percentage min-height whose content is taller and follows wrapping text">lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet</div>
+<div id="icb-centered-max" class="abs" data-viewport-check="a box centered by inset and auto margins, its auto height clamped by a px max-height"></div>
+<div id="icb-padding-stretch" class="abs" data-viewport-check="a top + bottom stretch with width-based percentage padding"></div>
+<img id="icb-image" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2000' height='1000'%3E%3Crect width='2000' height='1000' fill='%23cfc'/%3E%3C/svg%3E" data-viewport-check="an image centered by inset: 0 and auto margins, sized by max-width and max-height">
+<div id="icb-fill" class="abs" data-viewport-check="height: -webkit-fill-available"></div>
+<div id="icb-stretch-keyword" class="abs" data-viewport-check="height: stretch"></div>
+<div id="icb-vw-clamp" class="abs" data-viewport-check="a percentage height clamped by a vw max-height"></div>
+<svg id="icb-svg-bottom" style="position: absolute; bottom: 10px; left: 300px" width="10" height="10" data-viewport-check="a bottom-anchored svg, which has no offsetTop"><rect width="10" height="10" fill="#99c"/></svg>
+<span id="inline-host"><span id="inline-badge" class="abs" data-viewport-check="a percentage top inside a plain inline span with a transform"></span></span>
+<div id="positioned"><div id="contained" class="abs" data-viewport-check="percentages against a positioned 200px ancestor" data-viewport-guard></div></div>
+<div id="translated" class="host"><div id="translated-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has translate, not the ICB" data-viewport-guard></div></div>
+<div id="rotated" class="host"><div id="rotated-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has rotate, not the ICB" data-viewport-guard></div></div>
+<div id="scaled" class="host"><div id="scaled-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has scale, not the ICB" data-viewport-guard></div></div>
+<div id="preserve-3d" class="host"><div id="preserve-3d-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has transform-style: preserve-3d, not the ICB" data-viewport-guard></div></div>
+<div id="offset-path" class="host"><div id="offset-path-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has offset-path, not the ICB" data-viewport-guard></div></div>
+<div id="will-change" class="host"><div id="will-change-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: translate, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-webkit" class="host"><div id="will-change-webkit-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: -webkit-transform, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-offset" class="host"><div id="will-change-offset-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: offset-position, not the ICB" data-viewport-guard></div></div>
+<div id="will-change-position" class="host"><div id="will-change-position-badge" class="abs" data-viewport-check="a percentage top and height inside a static host that has will-change: position, not the ICB" data-viewport-guard></div></div>
+<div id="tail"></div>
+</body>
+</html>

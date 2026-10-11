@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mixed writing modes</title>
+<style>
+html, body { margin: 0; padding: 0; }
+/* vb and vi resolve in each box's own writing mode. A custom property keeps the
+   unit as a token, so it resolves in the writing mode of the box that USES it. */
+:root { --deferred-block: 20vb; --deferred-inline: 15vi; }
+.vertical { writing-mode: vertical-rl; background: #cdc; }
+.horizontal { writing-mode: horizontal-tb; background: #9b9; }
+#vertical { inline-size: 20vi; block-size: 30vb; }
+#vertical-child { height: 10vb; width: 50px; }
+#deferred { block-size: var(--deferred-block); inline-size: var(--deferred-inline); }
+#vertical-host { --host-block: 10vb; inline-size: 100px; block-size: 100px; }
+#host-child { height: var(--host-block); width: 40px; }
+#pseudo-host { width: 200px; background: #ccd; }
+#pseudo-host::before {
+    content: ""; display: block; writing-mode: vertical-rl;
+    inline-size: 10vi; block-size: 20px; background: #99b;
+}
+/* An orthogonal flow with an auto inline size: with no definite height above it,
+   its available inline space is the initial containing block's height. */
+#orthogonal { block-size: 60px; font: 12px/1 sans-serif; }
+/* The page's own !important takes a custom property across an axis change,
+   through `inherit`, on an element and on a more specific pseudo rule. */
+#imp-host { --imp: 10vi; }
+#imp-flip { --imp: inherit !important; inline-size: var(--imp); block-size: 50px; }
+#imp-pseudo { width: 200px; background: #ccd; --imp-i: 10vi; }
+#imp-pseudo::before {
+    content: ""; display: block; writing-mode: vertical-rl;
+    --imp-i: inherit !important; inline-size: var(--imp-i); block-size: 20px; background: #99b;
+}
+#anchor { height: 20px; width: 200px; background: #ccc; }
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="vertical" class="vertical" data-viewport-check="a vertical-rl box sized in vi (its height) and vb (its width)">
+    <div id="vertical-child" class="horizontal" data-viewport-check="a horizontal-tb box inside a vertical one, sized in vb"></div>
+</div>
+<div id="deferred" class="vertical" data-viewport-check="a vertical-rl box sized by :root custom properties holding vb and vi"></div>
+<div id="vertical-host" class="vertical">
+    <div id="host-child" class="horizontal" data-viewport-check="a horizontal-tb box using a vb custom property declared on its vertical-rl parent"></div>
+</div>
+<div id="pseudo-host" data-viewport-check="a horizontal box whose vertical-rl ::before is sized in vi"></div>
+<div id="orthogonal" class="vertical" data-viewport-check="a vertical-rl box with an auto inline size inside an auto-height page">lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt in culpa qui officia deserunt mollit anim id est laborum lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur</div>
+<div id="imp-host">
+    <div id="imp-flip" class="vertical" data-viewport-check="a vertical-rl box sized by a vi custom property it takes by an !important inherit"></div>
+</div>
+<div id="imp-pseudo" data-viewport-check="a horizontal box whose vertical-rl ::before takes a vi custom property by a more specific !important inherit"></div>
+<div id="anchor" data-viewport-check="flow content below the vertical boxes"></div>
+<div id="tail"></div>
+</body>
+</html>

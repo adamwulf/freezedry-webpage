@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Vertical root</title>
+<style>
+/* The root's inline size is the initial containing block's height here, so every
+   auto inline size in the document follows the viewport height. */
+html { writing-mode: vertical-rl; }
+html, body { margin: 0; padding: 0; }
+#column { block-size: 100px; background: #dcd; }
+#vi-box { inline-size: 20vi; block-size: 50px; background: #cdc; }
+#vb-box { block-size: 30vb; inline-size: 40px; background: #ccd; }
+</style>
+</head>
+<body>
+<div id="column" data-viewport-check="a block with an auto inline size in a vertical-rl document"></div>
+<div id="vi-box" data-viewport-check="vi, the height axis in a vertical-rl document"></div>
+<div id="vb-box" data-viewport-check="vb, the width axis in a vertical-rl document" data-viewport-guard></div>
+</body>
+</html>

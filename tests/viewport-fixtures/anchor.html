@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Anchor positioning</title>
+<style>
+/* A tooltip placed by anchor() with no positioned ancestor. Its computed bottom is
+   a px measured against the document, not the initial containing block, so the
+   freeze must leave it as authored. */
+html, body { margin: 0; padding: 0; }
+#anchor { anchor-name: --target; margin: 700px 0 0 100px; width: 100px; height: 40px; background: #ccc; }
+#tooltip {
+    position: absolute; position-anchor: --target;
+    bottom: anchor(top); left: anchor(left); width: 100px; height: 30px; background: #fcc;
+}
+#tail { height: 5000px; }
+</style>
+</head>
+<body>
+<div id="anchor" data-viewport-check="the anchor, in flow" data-viewport-guard></div>
+<div id="tooltip" data-viewport-check="a tooltip whose bottom inset is anchor(top)" data-viewport-guard></div>
+<div id="tail"></div>
+</body>
+</html>

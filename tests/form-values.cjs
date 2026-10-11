@@ -112,8 +112,9 @@ function readState() {
     const expected = await page.evaluate(readState);
     expected.find((state) => state.id === "file").value = "";
     const originalMarkup = await page.evaluate(() => document.documentElement.outerHTML);
+    const lib = await fs.readFile(path.join(__dirname, "../extension/src/lib/viewport-units.js"), "utf8");
     const source = await fs.readFile(path.join(__dirname, "../extension/src/content/capture-page.js"), "utf8");
-    const result = await page.evaluate(async ({ source, base }) => {
+    const result = await page.evaluate(async ({ lib, source, base }) => {
       window.chrome = { runtime: {
         getURL: () => base + "/vendor.js",
         sendMessage: async ({ url }) => {
@@ -128,9 +129,10 @@ function readState() {
       URL.createObjectURL = (blob) => { window.capturedBlob = blob; return "blob:regression"; };
       URL.revokeObjectURL = () => {};
       HTMLAnchorElement.prototype.click = () => {};
+      (0, eval)(lib);
       const result = await (0, eval)(source);
       return { result, html: await window.capturedBlob?.text() };
-    }, { source, base });
+    }, { lib, source, base });
     assert.equal(result.result.ok, true, JSON.stringify(result.result));
     archive = result.html;
     assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup, "capture must not change live markup");
