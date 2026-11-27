@@ -8,7 +8,7 @@ A Chrome extension (Manifest V3) that saves the current page in four formats: a 
 
 ## Development
 
-There is no build step, no package.json, and no lint. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional browser regression tests for form capture and the viewport-height freeze are documented in README.md.
+There is no build step, no package.json, and no lint. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional browser regression tests for form capture, the viewport-height freeze, and the Markdown export are documented in README.md.
 
 To test a change:
 

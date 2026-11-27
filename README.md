@@ -125,6 +125,17 @@ nothing about the height freeze in Chromium. If its archive does not drift at
 any height or width either, it is reported `INERT` (neither pass nor fail),
 unless it carries `data-viewport-guard`, which makes it a `PASS`.
 
+## Markdown export regression test
+
+`tests/markdown-export.cjs` runs the Markdown export (with the vendored
+libraries and the image optimizer, injected in the popup's order) on each
+`.html` page in `tests/markdown-fixtures/` in Chromium and checks the `.md` it
+would download. A fixture marks the text it expects: `data-md-expect="present"`
+or `"absent"` on an element, and optionally `data-md-mode="article"` or
+`"page"` on `<html>` for the path the export must take. Run it the same way as
+the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
+with a comma-separated list of fixture names as an optional second argument.
+
 ## Permissions
 
 - `action` with `default_popup` — the menu.
