@@ -12,7 +12,10 @@
 //
 // Text is compared after whitespace is collapsed, and the Markdown is reduced
 // to its text first (link and image syntax, escapes, and the data: reference
-// definitions are dropped), so a marker's text should be plain words.
+// definitions are dropped). List bullets, line breaks, and emphasis would
+// never match an element's textContent (and an "absent" check would then pass
+// silently), so a marker must be one block of plain text: an element with
+// text whose only child elements are links and spans. Any other marker fails.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -49,8 +52,7 @@ function markdownText(markdown) {
     .replace(/!\[[^\]]*\]\[img\d+\]/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, "$1")
-    .replace(/ /g, " "));
+    .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, "$1"));
 }
 
 function readMarkers() {
@@ -58,7 +60,8 @@ function readMarkers() {
     mode: document.documentElement.getAttribute("data-md-mode"),
     markers: Array.from(document.querySelectorAll("[data-md-expect]"), (element) => ({
       expect: element.getAttribute("data-md-expect"),
-      text: element.textContent
+      text: element.textContent,
+      plain: element.querySelector(":not(a):not(span)") === null
     }))
   };
 }
@@ -110,7 +113,9 @@ async function runFixture(browser, base, name, sources) {
     for (const marker of markers) {
       const wanted = normalize(marker.text);
       const found = text.includes(wanted);
-      if (marker.expect === "present" && !found) {
+      if (!wanted || !marker.plain) {
+        failures.push(`bad marker (it must be one block of plain text; only links and spans inside): "${wanted}"`);
+      } else if (marker.expect === "present" && !found) {
         failures.push(`missing: "${wanted}"`);
       } else if (marker.expect === "absent" && found) {
         failures.push(`unexpected: "${wanted}"`);

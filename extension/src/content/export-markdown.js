@@ -381,11 +381,17 @@
   // link-heavy (a grid of post cards with title and "read more" links), every
   // Readability attempt cleans the cards away and the footer's one long
   // paragraph comes back as the "article". A <header> or <footer> inside
-  // article/aside/main/nav/section is not a landmark (it belongs to that
-  // section, such as a post's title block or a card's date line) and stays.
-  // An explicit role wins over the tag either way.
+  // article/aside/main/nav/section, or inside an element with the matching
+  // role (article/complementary/main/navigation/region, as in pre-<main>
+  // layouts like <div role="main">), is not a landmark (HTML-AAM): it belongs
+  // to that section, such as a post's title block or a card's date line, and
+  // stays. An explicit role on the header or footer itself wins either way.
   function stripPageLandmarks(doc) {
-    const scoped = "article, aside, main, nav, section";
+    const scoped = [
+      "article", "aside", "main", "nav", "section",
+      '[role="article"]', '[role="complementary"]', '[role="main"]',
+      '[role="navigation"]', '[role="region"]'
+    ].join(", ");
     const selector =
       'header, footer, [role="banner"], [role="contentinfo"]';
     for (const node of Array.from(doc.querySelectorAll(selector))) {

@@ -1,9 +1,12 @@
 <!doctype html>
 <!--
-  A single blog post between a site header and a site footer that both carry
-  a long paragraph of their own. The post must still export in article mode,
-  and the site footer's paragraph must stay out of it. The post's own <header>
-  and <footer> sit inside the <article>, so they are not page landmarks.
+  A single blog post in a pre-<main> layout (<div role="main">, a post
+  <div role="article">) between a site header and a site footer that both
+  carry a long paragraph. The landmark stripping must not cost the post its
+  article mode, its paragraphs, or the dek in the post's own <header>: that
+  header sits inside role="article", so it is not a page landmark and has to
+  stay. (Readability itself drops the site header and footer here, so they
+  carry no markers.)
 -->
 <html lang="en" data-md-mode="article">
 <head>
@@ -17,7 +20,7 @@
 <body class="single">
   <header class="site-header">
     <a class="site-title" href="/">Field Notes</a>
-    <p class="site-description" data-md-expect="absent">Field Notes is a small journal about rivers, wetlands, and the people who study them, written by volunteers from across the watershed, with new essays, maps, and photographs every month, and an archive that reaches back more than ten years of seasons on the water.</p>
+    <p class="site-description">Field Notes is a small journal about rivers, wetlands, and the people who study them, written by volunteers from across the watershed, with new essays, maps, and photographs every month, and an archive that reaches back more than ten years of seasons on the water.</p>
     <nav class="primary-menu">
       <ul>
         <li><a href="/">Home</a></li>
@@ -28,28 +31,26 @@
     </nav>
   </header>
 
-  <main id="content" class="site-main">
-    <article class="post type-post hentry">
-      <header class="entry-header">
+  <div id="content" class="site-main" role="main">
+    <div class="post type-post hentry" role="article">
+      <header>
         <h1 class="entry-title">Reading the River</h1>
-        <div class="entry-meta">Posted on <time datetime="2026-03-03">March 3, 2026</time></div>
+        <p data-md-expect="present">A week on the lower reach, a fallen cottonwood, and a new pool that nobody had mapped yet: notes from this spring's channel survey, and why one season of data is never enough to say what a river is doing.</p>
       </header>
-      <div class="entry-content">
-        <p data-md-expect="present">The river does not keep a diary, but it writes one anyway. Every flood leaves a line of silt on the bank, every dry summer leaves a crust of salt on the stones, and every fallen tree changes the path of the current for years. Learning to read those marks is most of what a field season teaches, and it takes longer than any of us expect.</p>
-        <p>On our first morning we walked the lower reach with a tape, a level, and a notebook that was already damp. The plan was simple: measure the channel at ten stations, note the bed material, and photograph each bank from the same spot we used last year. By noon we had finished four stations, because each one raised a question that the plan did not cover.</p>
-        <p data-md-expect="present">At the third station the bank had moved almost two meters since the last survey. A cottonwood that used to stand at the edge now lay across the channel, and the water had cut a new pool behind its roots. Fish were already holding in the shade of the trunk, which told us more about the new habitat than our measurements did.</p>
-        <p>We spent the afternoon mapping the pool, sampling the gravel downstream, and arguing about whether the change was a one-time event or the start of a larger shift in the channel. The honest answer is that one season of data cannot settle it, which is exactly why the survey runs every year.</p>
-        <p data-md-expect="present">By the end of the week we had a stack of notes, a few hundred photographs, and a much better sense of how little we knew. That is not a complaint. A river that surprised us every day is a river worth coming back to, and next spring we will bring a longer tape.</p>
-      </div>
+      <p data-md-expect="present">The river does not keep a diary, but it writes one anyway. Every flood leaves a line of silt on the bank, every dry summer leaves a crust of salt on the stones, and every fallen tree changes the path of the current for years. Learning to read those marks is most of what a field season teaches, and it takes longer than any of us expect.</p>
+      <p>On our first morning we walked the lower reach with a tape, a level, and a notebook that was already damp. The plan was simple: measure the channel at ten stations, note the bed material, and photograph each bank from the same spot we used last year. By noon we had finished four stations, because each one raised a question that the plan did not cover.</p>
+      <p data-md-expect="present">At the third station the bank had moved almost two meters since the last survey. A cottonwood that used to stand at the edge now lay across the channel, and the water had cut a new pool behind its roots. Fish were already holding in the shade of the trunk, which told us more about the new habitat than our measurements did.</p>
+      <p>We spent the afternoon mapping the pool, sampling the gravel downstream, and arguing about whether the change was a one-time event or the start of a larger shift in the channel. The honest answer is that one season of data cannot settle it, which is exactly why the survey runs every year.</p>
+      <p data-md-expect="present">By the end of the week we had a stack of notes, a few hundred photographs, and a much better sense of how little we knew. That is not a complaint. A river that surprised us every day is a river worth coming back to, and next spring we will bring a longer tape.</p>
       <footer class="entry-footer">
         <span class="cat-links">Filed under <a href="/essays/">Essays</a></span>
       </footer>
-    </article>
-  </main>
+    </div>
+  </div>
 
   <footer class="site-footer content-info">
     <div class="footer-content">
-      <p data-md-expect="absent">Field Notes is published by a group of volunteers who survey the same river every year. We share our measurements, our photographs, and our mistakes, so that students, teachers, and anyone curious about running water can follow along, ask questions, and join a survey day of their own.</p>
+      <p>Field Notes is published by a group of volunteers who survey the same river every year. We share our measurements, our photographs, and our mistakes, so that students, teachers, and anyone curious about running water can follow along, ask questions, and join a survey day of their own.</p>
       <ul class="footer-links">
         <li><a href="/contact/">Contact</a></li>
         <li><a href="/privacy/">Privacy</a></li>

@@ -14,8 +14,9 @@ formats:
   had at capture, in a window of any height. The width stays live.
 - **Export as Markdown** — one readable `.md` file. The extension extracts the
   article content (Readability) and converts it to GitHub-flavored Markdown
-  (Turndown). The site-wide header and footer are left out before Readability
-  runs, so a footer paragraph cannot pass for the article. A page that is not
+  (Turndown). The site-wide `<header>` and `<footer>` are left out before
+  Readability runs, so the site footer's paragraph cannot pass for the
+  article. A page that is not
   an article (a dashboard, a list) is converted
   whole, with hidden elements and interactive chrome removed. Images are
   inlined as `data:` URIs in reference-style definitions at the bottom of the
@@ -134,7 +135,10 @@ libraries and the image optimizer, injected in the popup's order) on each
 `.html` page in `tests/markdown-fixtures/` in Chromium and checks the `.md` it
 would download. A fixture marks the text it expects: `data-md-expect="present"`
 or `"absent"` on an element, and optionally `data-md-mode="article"` or
-`"page"` on `<html>` for the path the export must take. Run it the same way as
+`"page"` on `<html>` for the path the export must take. A marker must be one
+block of plain text (a heading or a paragraph, with only links and spans
+inside); a list, a whole footer, or an element with no text fails as a bad
+marker, because its text could never match the Markdown. Run it the same way as
 the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
 with a comma-separated list of fixture names as an optional second argument.
 
@@ -195,8 +199,9 @@ with a comma-separated list of fixture names as an optional second argument.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
 - In article mode, nothing in the site-wide `<header>` or `<footer>` (one that
-  is not inside an `article`, `aside`, `main`, `nav`, or `section`, or any
-  element with `role="banner"` or `role="contentinfo"`) reaches the Markdown.
+  is not inside an `article`, `aside`, `main`, `nav`, or `section`, or an
+  element with the matching ARIA role) or in any element with
+  `role="banner"` or `role="contentinfo"` reaches the Markdown.
   A byline placed only there is lost unless the page's metadata names the
   author.
 - The PDF and PNG exports fail while DevTools (or another debugger) is
