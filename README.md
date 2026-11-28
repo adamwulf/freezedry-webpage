@@ -136,9 +136,10 @@ libraries and the image optimizer, injected in the popup's order) on each
 would download. A fixture marks the text it expects: `data-md-expect="present"`
 or `"absent"` on an element, and optionally `data-md-mode="article"` or
 `"page"` on `<html>` for the path the export must take. A marker must be one
-block of plain text (a heading or a paragraph, with only links and spans
-inside); a list, a whole footer, or an element with no text fails as a bad
-marker, because its text could never match the Markdown. Run it the same way as
+block of plain text (a heading or a paragraph, with only visible links and
+spans inside); a list, a whole footer, an element with hidden or ARIA-role
+text inside, or an element with no text fails as a bad marker, because its
+text could never match the Markdown. Run it the same way as
 the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
 with a comma-separated list of fixture names as an optional second argument.
 

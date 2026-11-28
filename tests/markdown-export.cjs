@@ -12,10 +12,11 @@
 //
 // Text is compared after whitespace is collapsed, and the Markdown is reduced
 // to its text first (link and image syntax, escapes, and the data: reference
-// definitions are dropped). List bullets, line breaks, and emphasis would
-// never match an element's textContent (and an "absent" check would then pass
-// silently), so a marker must be one block of plain text: an element with
-// text whose only child elements are links and spans. Any other marker fails.
+// definitions are dropped). List bullets, line breaks, emphasis, and hidden
+// text would never match an element's textContent (and an "absent" check would
+// then pass silently), so a marker must be one block of plain text: an element
+// with text whose only child elements are visible links and spans. Any other
+// marker fails.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -56,12 +57,20 @@ function markdownText(markdown) {
 }
 
 function readMarkers() {
+  // A child the export drops (hidden, or an ARIA widget the page path strips)
+  // still counts in textContent, so the marker could never match either.
+  function isDropped(child) {
+    return child.textContent.trim() !== "" &&
+      (child.matches('[hidden], [aria-hidden="true"], [role]') ||
+        child.getClientRects().length === 0);
+  }
   return {
     mode: document.documentElement.getAttribute("data-md-mode"),
     markers: Array.from(document.querySelectorAll("[data-md-expect]"), (element) => ({
       expect: element.getAttribute("data-md-expect"),
       text: element.textContent,
-      plain: element.querySelector(":not(a):not(span)") === null
+      plain: element.querySelector(":not(a):not(span)") === null &&
+        !Array.from(element.querySelectorAll("*")).some(isDropped)
     }))
   };
 }
@@ -114,7 +123,7 @@ async function runFixture(browser, base, name, sources) {
       const wanted = normalize(marker.text);
       const found = text.includes(wanted);
       if (!wanted || !marker.plain) {
-        failures.push(`bad marker (it must be one block of plain text; only links and spans inside): "${wanted}"`);
+        failures.push(`bad marker (it must be one block of plain text; only visible links and spans inside): "${wanted}"`);
       } else if (marker.expect === "present" && !found) {
         failures.push(`missing: "${wanted}"`);
       } else if (marker.expect === "absent" && found) {
