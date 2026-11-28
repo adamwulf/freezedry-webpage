@@ -19,9 +19,13 @@
 // resizes sub-resource images because intrinsic raster size participates in
 // layout when an archived .html reloads. Markdown has no such layout
 // dependency, so optimizeImageBlob accepts an optional renderedSize ({w, h}
-// in CSS px, from buildRenderedSizeMap) and downscales to that size ×
-// devicePixelRatio (capped at 2, never upscaled) before encoding. Freeze-dry
-// passes null and keeps Allume's natural-size behavior.
+// in CSS px, which the Markdown core measures and hands to the export's
+// optimizeImage hook) and downscales to that size × devicePixelRatio (capped
+// at 2, never upscaled) before encoding. Freeze-dry passes null and keeps
+// Allume's natural-size behavior.
+//
+// Extension-only, not one of the library files (see LIBRARY.md): Allume runs
+// its own WebP pass, so this file stays out of package.json's "files".
 //
 // Allume also gates re-encoding on HOW an image is referenced: only <img>
 // src/srcset and un-typed <picture> sources are eligible — CSS background
@@ -53,32 +57,6 @@ var FDImageOptimizer = (function () {
   // Latched the first time the canvas hands back a non-webp blob (Allume keeps
   // this for Safari; on Chrome it should never fire, but it is cheap).
   let webpOutputMimeRejected = false;
-
-  // Map of absolute image URL → the largest {w, h} CSS-pixel size at which the
-  // document renders it. currentSrc is the srcset/lazy-load candidate actually
-  // shown. Images that render at 0×0 (hidden, unlaid-out) are omitted — with
-  // no known size the optimizer keeps natural dimensions.
-  function buildRenderedSizeMap(doc) {
-    const map = new Map();
-    const images = doc.images || [];
-    for (let i = 0; i < images.length; i += 1) {
-      const img = images[i];
-      const key = img.currentSrc || img.src;
-      if (!key) {
-        continue;
-      }
-      const w = img.width;
-      const h = img.height;
-      if (w < 1 || h < 1) {
-        continue;
-      }
-      const prev = map.get(key);
-      if (!prev || w * h > prev.w * prev.h) {
-        map.set(key, { w: w, h: h });
-      }
-    }
-    return map;
-  }
 
   // The URLs Allume's isOrdinaryImageLink gate would re-encode: <img>
   // src/srcset candidates and srcset candidates of un-typed <source> elements
@@ -393,7 +371,6 @@ var FDImageOptimizer = (function () {
   }
 
   return {
-    buildRenderedSizeMap: buildRenderedSizeMap,
     buildEligibleImageUrlSet: buildEligibleImageUrlSet,
     optimizeImageBlob: optimizeImageBlob,
     blobToDataUri: blobToDataUri,

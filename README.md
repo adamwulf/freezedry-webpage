@@ -60,12 +60,13 @@ are committed as-is (see `extension/src/vendor/README.md`).
   downloads the `.html` from the page.
 - `extension/src/lib/markdown-core.js` — the `FDMarkdown` global, the
   Markdown export's extraction and conversion (the article-vs-page choice,
-  Readability or the full-page cleanup, Turndown). It returns the Markdown
-  body without a header and makes no extension calls, so other tools can load
-  it unmodified (websnap pins this repository and loads it by path, with the
-  three vendored Markdown libraries).
+  Readability or the full-page cleanup, image inlining through caller hooks,
+  Turndown, and the file header). It makes no extension calls, so other tools
+  can load it unmodified (websnap pins this repository and loads it by path,
+  with the three vendored Markdown libraries).
 - `extension/src/content/export-markdown.js` — the Markdown action: it runs
-  the core, inlines images, writes the header, and starts the download.
+  the core with the extension's image fetch and optimizer hooks and starts
+  the download.
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
