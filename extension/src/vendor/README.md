@@ -84,7 +84,10 @@ websnap loads these three files and `src/lib/markdown-core.js` from this
 repository by path, at a pinned commit. Keep the paths stable.
 
 **If you upgrade them**, keep the same download sources, update the version
-table above, and re-check that each file still defines its global when run as a
-classic script (Readability's file, for instance, is a bare
-`function Readability(...)` plus a CommonJS guard that stays inert in the
-browser).
+table above, and re-check that each file still defines its global through a
+top-level `var` or `function` (or an explicit `globalThis` assignment).
+Readability's file, for instance, is a bare `function Readability(...)` plus a
+CommonJS guard that stays inert in the browser. A classic script is not enough
+of a check: websnap and `tests/markdown-export.cjs` load these files with an
+indirect eval, where a top-level `const`, `let`, or `class` does not become a
+global. Run `tests/markdown-export.cjs` after an upgrade.

@@ -10,10 +10,19 @@
 //
 // - doc: the Document to read (defaults to the global `document`). It is only
 //   read, never changed: Readability and the cleanup passes run on clones.
+//   It must be a rendered page in a window (the live `document`), not a
+//   DOMParser, fetched, or jsdom document: the full-page path drops every
+//   element without client rects, so a document with no layout gives an
+//   almost empty page-mode body. Only Readability's article path works
+//   without layout.
 // - prepareContainer(container): optional, may return a Promise. Runs after the
 //   DOM to convert is built and its URLs are absolute, just before Turndown.
-//   The extension uses it to swap <img src> for inline-image tokens; without
-//   it, every img src stays an absolute URL.
+//   container is a detached copy (a clone of <body>, or Readability's content
+//   parsed into a fresh document) that the hook may change in place; its
+//   return value is ignored. The extension uses it to swap <img src> for
+//   inline-image tokens; without it, every img src stays an absolute URL.
+// - Errors reject the Promise (missing libraries, or a hook that throws). The
+//   core does not wrap them in the extension's { ok: false, error } shape.
 // - body: the Turndown output, with no header. Each caller writes its own (the
 //   extension a "# Title" + Source/Author/Captured list, websnap YAML).
 // - title: Readability's title, then doc.title, then "". There is no hostname

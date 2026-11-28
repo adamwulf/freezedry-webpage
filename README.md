@@ -104,6 +104,12 @@ Keep `src/vendor/freeze-dry.js` at that exact path AND listed in
 `web_accessible_resources` in the manifest, or change the string and the
 manifest together.
 
+websnap also loads files from this repository by path, at a pinned commit:
+`extension/src/lib/markdown-core.js` and the three vendored Markdown libraries
+(`extension/src/vendor/readability.js`, `turndown.js`, and
+`turndown-plugin-gfm.js`). Moving or renaming any of them breaks websnap's
+next pin update.
+
 ## Form capture regression test
 
 `tests/form-values.cjs` exercises the capture script and vendored freeze-dry
