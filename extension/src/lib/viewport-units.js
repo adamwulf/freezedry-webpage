@@ -32,10 +32,15 @@
 // where the variables DO exist the fallback is inert.
 //
 // Pure: it reads no DOM and no CSSOM, because it edits the CSS where it already
-// lives. Injected by the popup ahead of capture-page.js; defines the
+// lives. Injected by the popup ahead of the capture library; defines the
 // FDViewportUnits global in the extension's isolated world.
+//
+// A library file (see LIBRARY.md): the global is assigned on globalThis, not
+// declared with a top-level var, so the file defines it the same way as a
+// classic script, under an indirect eval, and as a strict ES module, where a
+// top-level var would stay module-local.
 
-var FDViewportUnits = (function () {
+globalThis.FDViewportUnits = (function () {
   "use strict";
 
   // The custom properties every rewritten length resolves against.
