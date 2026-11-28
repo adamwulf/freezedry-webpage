@@ -74,13 +74,20 @@ unpkg (no modifications):
 Unlike freeze-dry these are **classic scripts**, not ES modules — each defines a
 plain global (`Readability`, `TurndownService`, `turndownPluginGfm`). The popup
 injects them with `chrome.scripting.executeScript({ files: [...] })` into the
-active tab, then injects `src/content/export-markdown.js` in a second call; both
-land in the extension's isolated world for the tab, where globals persist across
-calls. Because they are injected (never fetched by the page), they do **not**
-need a `web_accessible_resources` entry.
+active tab (together with the image optimizer and `src/lib/markdown-core.js`,
+which reads these globals), then injects `src/content/export-markdown.js` in a
+second call; both land in the extension's isolated world for the tab, where
+globals persist across calls. Because they are injected (never fetched by the
+page), they do **not** need a `web_accessible_resources` entry.
+
+websnap loads these three files and `src/lib/markdown-core.js` from this
+repository by path, at a pinned commit. Keep the paths stable.
 
 **If you upgrade them**, keep the same download sources, update the version
-table above, and re-check that each file still defines its global when run as a
-classic script (Readability's file, for instance, is a bare
-`function Readability(...)` plus a CommonJS guard that stays inert in the
-browser).
+table above, and re-check that each file still defines its global through a
+top-level `var` or `function` (or an explicit `globalThis` assignment).
+Readability's file, for instance, is a bare `function Readability(...)` plus a
+CommonJS guard that stays inert in the browser. A classic script is not enough
+of a check: websnap and `tests/markdown-export.cjs` load these files with an
+indirect eval, where a top-level `const`, `let`, or `class` does not become a
+global. Run `tests/markdown-export.cjs` after an upgrade.

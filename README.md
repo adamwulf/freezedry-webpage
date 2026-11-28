@@ -58,8 +58,14 @@ are committed as-is (see `extension/src/vendor/README.md`).
   the vendored freeze-dry bundle with a dynamic `import()`, snapshots the live
   CSSOM, inlines every sub-resource, freezes the viewport height, and
   downloads the `.html` from the page.
-- `extension/src/content/export-markdown.js` — the Markdown action
-  (Readability → Turndown, image inlining, download).
+- `extension/src/lib/markdown-core.js` — the `FDMarkdown` global, the
+  Markdown export's extraction and conversion (the article-vs-page choice,
+  Readability or the full-page cleanup, Turndown). It returns the Markdown
+  body without a header and makes no extension calls, so other tools can load
+  it unmodified (websnap pins this repository and loads it by path, with the
+  three vendored Markdown libraries).
+- `extension/src/content/export-markdown.js` — the Markdown action: it runs
+  the core, inlines images, writes the header, and starts the download.
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
@@ -98,6 +104,12 @@ Keep `src/vendor/freeze-dry.js` at that exact path AND listed in
 `web_accessible_resources` in the manifest, or change the string and the
 manifest together.
 
+websnap also loads files from this repository by path, at a pinned commit:
+`extension/src/lib/markdown-core.js` and the three vendored Markdown libraries
+(`extension/src/vendor/readability.js`, `turndown.js`, and
+`turndown-plugin-gfm.js`). Moving or renaming any of them breaks websnap's
+next pin update.
+
 ## Form capture regression test
 
 `tests/form-values.cjs` exercises the capture script and vendored freeze-dry
@@ -131,7 +143,7 @@ unless it carries `data-viewport-guard`, which makes it a `PASS`.
 ## Markdown export regression test
 
 `tests/markdown-export.cjs` runs the Markdown export (with the vendored
-libraries and the image optimizer, injected in the popup's order) on each
+libraries, the image optimizer, and the Markdown core, injected in the popup's order) on each
 `.html` page in `tests/markdown-fixtures/` in Chromium and checks the `.md` it
 would download. A fixture marks the text it expects: `data-md-expect="present"`
 or `"absent"` on an element, and optionally `data-md-mode="article"` or
@@ -203,7 +215,7 @@ with a comma-separated list of fixture names as an optional second argument.
   `::before` / `::after` boxes positioned against the viewport are not frozen
   at all.
 - The Markdown export decides "article vs. full page" with a 500-character
-  threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
+  threshold (`MIN_ARTICLE_CHARS` in `markdown-core.js`).
 - In article mode, nothing in the site-wide `<header>` or `<footer>` (one that
   is not inside an `article`, `aside`, `main`, `nav`, or `section`, or an
   element with the matching ARIA role) or in any element with
