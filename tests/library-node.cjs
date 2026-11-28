@@ -28,7 +28,7 @@ const GLOBALS = {
   "extension/src/lib/viewport-freeze.js": ["FDViewportFreeze", ["create"]],
   "extension/src/lib/capture-core.js": ["FDCapture", [
     "freezeDryPage", "snapshotCssom", "materializeCssom",
-    "snapshotFormValues", "materializeFormValues"
+    "snapshotFormValues", "materializeFormValues", "isSensitiveFormControl"
   ]]
 };
 const SOURCE_URL = "https://example.com/blog/post.html";
@@ -160,10 +160,55 @@ function checkCaptureSteps() {
   freeze.dispose();
 }
 
+// Sensitive fields keep their snapshot slot but no value, and the clone gets
+// none either, whether or not the snapshot pairs with it.
+function checkSensitiveFormValues() {
+  const { FDCapture } = globalThis;
+  const markup = `<!doctype html><html><body>
+<input id="plain" value="a"><input id="password" type="PassWord" value="secret">
+<input id="card" autocomplete="billing  CC-NUMBER" value="4242">
+<select id="month" autocomplete="cc-exp-month"><option selected>09</option></select>
+<textarea id="code" autocomplete="one-time-code">123456</textarea>
+<input id="hidden" type="hidden" autocomplete="cc-number" value="token">
+<input id="box" type="checkbox" autocomplete="cc-number" checked>
+<input id="name" autocomplete="cc-name" value="Ada"></body></html>`;
+  const { document } = parseHTML(markup);
+  const get = (id) => document.getElementById(id);
+  const sensitive = Array.from(document.querySelectorAll("input, select, textarea"),
+    (control) => [control.id, FDCapture.isSensitiveFormControl(control)]);
+  assert.deepEqual(sensitive, [
+    ["plain", false], ["password", true], ["card", true], ["month", false],
+    ["code", true], ["hidden", false], ["box", false], ["name", false]
+  ]);
+
+  const slots = FDCapture.snapshotFormValues(document).get(document);
+  assert.equal(slots.length, 8, "a skipped control keeps its slot");
+  assert.deepEqual(slots.map((slot) => slot.skipped === true),
+    [false, true, true, false, true, false, false, false]);
+  for (const index of [1, 2, 4]) {
+    assert.ok(!("value" in slots[index]), `slot ${index} reads no value`);
+    assert.equal(slots[index].tag, index === 4 ? "textarea" : "input");
+  }
+
+  for (const snapshots of [FDCapture.snapshotFormValues(document), null]) {
+    const clone = parseHTML(markup).document;
+    FDCapture.materializeFormValues({ doc: clone, originalDoc: document }, snapshots);
+    const label = snapshots ? "paired" : "no snapshot";
+    assert.equal(clone.getElementById("password").getAttribute("value"), null, `${label}: password`);
+    assert.equal(clone.getElementById("card").getAttribute("value"), null, `${label}: card number`);
+    assert.equal(clone.getElementById("code").textContent, "", `${label}: one-time code`);
+    assert.equal(clone.getElementById("hidden").getAttribute("value"), "token", `${label}: hidden`);
+    assert.equal(clone.getElementById("name").getAttribute("value"), "Ada", `${label}: name`);
+  }
+  assert.equal(get("password").getAttribute("value"), "secret", "the live page is not changed");
+}
+
 (async () => {
   const loaded = await checkLibraryLoading();
   await checkMarkdown(await loadMarkdownLibraries());
   checkCaptureSteps();
+  checkSensitiveFormValues();
   console.log(`PASS: ${loaded} library files load as strict ES modules and classic scripts; ` +
-    "pageToMarkdown (article, page, url, fetchImage, composeDocument) and the capture snapshots run under linkedom");
+    "pageToMarkdown (article, page, url, fetchImage, composeDocument), the capture snapshots, " +
+    "and the sensitive-field skip run under linkedom");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -12,6 +12,12 @@ const CAPTURE_LIBS = [
   "src/lib/viewport-freeze.js",
   "src/lib/capture-core.js"
 ];
+// The fields FDCapture.isSensitiveFormControl matches. Each holds a value
+// starting with SECRET, which the archive must never contain.
+const SENSITIVE_IDS = [
+  "password", "authoredPassword", "syncedPassword", "shownPassword", "newPassword",
+  "otp", "ccNumber", "ccCsc", "ccExp", "ccExpMonth", "ccExpYear", "ccTextarea"
+];
 
 const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
@@ -37,6 +43,17 @@ const fixture = `<!doctype html><title>Form capture regression</title>
 <input id="password" type="password"><input id="hidden" type="hidden">
 <input id="file" type="file"><input id="disabled" disabled value="old">
 <input id="readonly" readonly value="old"><input id="image" type="image" src="/delay.svg">
+<input id="authoredPassword" type="password" value="SECRET authored">
+<input id="syncedPassword" type="PASSWORD">
+<input id="shownPassword" autocomplete="current-password">
+<input id="newPassword" autocomplete="section-signup new-password">
+<input id="otp" inputmode="numeric" autocomplete="one-time-code">
+<input id="ccName" autocomplete="cc-name"><input id="ccNumber" autocomplete="billing cc-number">
+<input id="ccCsc" autocomplete="CC-CSC"><input id="ccExp" autocomplete="cc-exp">
+<input id="ccExpMonth" autocomplete="cc-exp-month">
+<input id="ccExpYear" type="tel" autocomplete="cc-exp-year">
+<textarea id="ccTextarea" autocomplete="cc-number">SECRET authored</textarea>
+<input id="ccCheckbox" type="checkbox" autocomplete="cc-number">
 </form><input id="outside"><input id="associated" form="form">
 <div id="typedInputs"></div>
 <iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>`;
@@ -66,7 +83,9 @@ function readState() {
       response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
     } else {
       response.setHeader("Content-Type", "text/html");
-      response.end(request.url === "/frame" ? '<input id="framed" value="original">' : fixture);
+      response.end(request.url === "/frame"
+        ? '<input id="framed" value="original"><input id="framedPassword" type="password">'
+        : fixture);
     }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -76,7 +95,7 @@ function readState() {
     const base = `http://127.0.0.1:${server.address().port}`;
     const page = await browser.newPage();
     await page.goto(base);
-    await page.evaluate(() => {
+    await page.evaluate((sensitiveIds) => {
       const get = (id) => document.getElementById(id);
       get("text").value = 'edited "quotes" & <tags> 😀';
       get("cleared").value = "";
@@ -95,9 +114,17 @@ function readState() {
       get("output").value = "new result";
       get("meter").value = 0.7;
       get("progress").value = 0.8;
-      for (const id of ["password", "hidden", "disabled", "readonly", "outside", "associated", "editedSubmit", "editedReset", "editedButton"]) {
+      for (const id of ["hidden", "disabled", "readonly", "outside", "associated", "editedSubmit", "editedReset", "editedButton"]) {
         get(id).value = `edited ${id}`;
       }
+      for (const id of sensitiveIds.filter((id) => id !== "authoredPassword")) {
+        get(id).value = `SECRET ${id}`;
+      }
+      // React-style attribute sync: the typed value is in the markup too.
+      get("syncedPassword").setAttribute("value", "SECRET syncedPassword");
+      // Neighbors that are not sensitive keep their values.
+      get("ccName").value = "edited ccName";
+      get("ccCheckbox").checked = true;
       const values = {
         search: "query", tel: "+1 555 0100", url: "https://example.com/",
         email: "test@example.com", number: "42.5", range: "73", color: "#123456",
@@ -113,11 +140,15 @@ function readState() {
       }
       for (const id of ["frame1", "frame2"]) {
         get(id).contentDocument.getElementById("framed").value = `edited ${id}`;
+        get(id).contentDocument.getElementById("framedPassword").value = `SECRET ${id}`;
       }
-    });
+    }, SENSITIVE_IDS);
     await page.locator("#file").setInputFiles({ name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("file contents") });
     const expected = await page.evaluate(readState);
     expected.find((state) => state.id === "file").value = "";
+    for (const id of SENSITIVE_IDS) {
+      expected.find((state) => state.id === id).value = "";
+    }
     const originalMarkup = await page.evaluate(() => document.documentElement.outerHTML);
     const libs = await Promise.all(CAPTURE_LIBS.map((lib) =>
       fs.readFile(path.join(__dirname, "../extension", lib), "utf8")));
@@ -145,6 +176,7 @@ function readState() {
     }, { libs, source, base });
     assert.equal(result.result.ok, true, JSON.stringify(result.result));
     archive = result.html;
+    assert.ok(!archive.includes("SECRET"), "no password, one-time code, or card value reaches the archive");
     assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup, "capture must not change live markup");
     assert.equal(await page.locator("#text").inputValue(), "late edit", "crawl-time mutation exercised");
     assert.equal(await page.locator("#file").evaluate((input) => input.files.length), 1, "live upload untouched");
@@ -161,10 +193,14 @@ function readState() {
       assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), "", `${id} keeps its explicit blank label`);
     }
     assert.equal(await reopened.locator("#emptyListbox option").count(), 2, "empty listbox needs no placeholder");
+    for (const id of SENSITIVE_IDS.filter((id) => id !== "ccTextarea")) {
+      assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), null, `${id} has no value attribute`);
+    }
     for (const id of ["frame1", "frame2"]) {
       assert.equal(await reopened.frameLocator(`#${id}`).locator("#framed").inputValue(), `edited ${id}`, id);
+      assert.equal(await reopened.frameLocator(`#${id}`).locator("#framedPassword").getAttribute("value"), null, `${id} password`);
     }
-    console.log(`PASS: ${expected.length} controls, two frames, offline script-free reload, capture-time state, live DOM unchanged`);
+    console.log(`PASS: ${expected.length} controls (${SENSITIVE_IDS.length} sensitive, left blank), two frames, offline script-free reload, capture-time state, live DOM unchanged`);
   } finally {
     await browser?.close();
     await new Promise((resolve) => server.close(resolve));

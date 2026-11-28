@@ -18,6 +18,10 @@
 // - Form values. Edits live in properties rather than HTML defaults. They are
 //   snapshotted before cloning, and serializable defaults are written only
 //   into the archived DOM; see snapshotFormValues / materializeFormValues.
+//   Passwords, one-time codes, and payment card fields are never saved
+//   (isSensitiveFormControl): an archive is a file that gets shared (Allume
+//   shows it to a whole workspace), and nobody expects a saved page to carry
+//   what they typed into those fields.
 // - Viewport height. The saved page is opened later in a window of any
 //   height, so everything that resolves against the viewport HEIGHT is frozen
 //   at its capture-time value by src/lib/viewport-freeze.js (FDViewportFreeze,
@@ -36,6 +40,7 @@
 // runs freeze-dry itself (see LIBRARY.md for where each one goes):
 //   FDCapture.snapshotCssom(doc) / FDCapture.materializeCssom(cloneDoc, snapshot)
 //   FDCapture.snapshotFormValues(doc) / FDCapture.materializeFormValues(resource, snapshots)
+//   FDCapture.isSensitiveFormControl(control) -> boolean
 
 globalThis.FDCapture = (function () {
   "use strict";
@@ -50,6 +55,17 @@ globalThis.FDCapture = (function () {
   const NON_ARCHIVAL_RELATIONS = new Set([
     "dns-prefetch", "manifest", "modulepreload",
     "preconnect", "prefetch", "preload", "prerender"
+  ]);
+  // autocomplete tokens that mark a field whose value the archive never holds:
+  // a password, a one-time code, or a payment card's number, code, or expiry.
+  const SENSITIVE_AUTOCOMPLETE_TOKENS = new Set([
+    "current-password", "new-password", "one-time-code",
+    "cc-number", "cc-csc", "cc-exp", "cc-exp-month", "cc-exp-year"
+  ]);
+  // Input types whose value attribute already holds .value (the browser
+  // reflects it) or that hold no typed text, so the capture writes no value.
+  const VALUE_REFLECTING_INPUT_TYPES = new Set([
+    "submit", "reset", "button", "image", "hidden", "checkbox", "radio"
   ]);
 
   // options (LIBRARY.md has the details):
@@ -385,18 +401,57 @@ globalThis.FDCapture = (function () {
       });
   }
 
+  // True for a field the archive must not hold a value for: an input of type
+  // password, or a text-holding input or a textarea whose autocomplete tokens
+  // name a password, a one-time code, or a card's number, code, or expiry.
+  // The value-reflecting types (hidden, checkbox, …) are never sensitive:
+  // their value is page markup, not typed text. A card field without those
+  // autocomplete tokens is not detected.
+  function isSensitiveFormControl(control) {
+    const tag = control.localName;
+    if (tag === "input") {
+      // Lowercased for DOMs (linkedom) that return the raw attribute.
+      const type = String(control.type || "").toLowerCase();
+      if (type === "password") {
+        return true;
+      }
+      if (type === "file" || VALUE_REFLECTING_INPUT_TYPES.has(type)) {
+        return false;
+      }
+    } else if (tag !== "textarea") {
+      return false;
+    }
+    return String(control.getAttribute("autocomplete") || "")
+      .toLowerCase()
+      .split(/[\t\n\f\r ]+/)
+      .some(function (token) { return SENSITIVE_AUTOCOMPLETE_TOKENS.has(token); });
+  }
+
+  // A sensitive control in the clone: no value attribute, no textarea text.
+  function clearSensitiveValue(element) {
+    if (element.localName === "textarea") {
+      element.textContent = "";
+    } else {
+      element.removeAttribute("value");
+    }
+  }
+
   // Take primitive copies synchronously before freeze-dry clones. Reading the
   // live controls in dryResource would mix capture-time DOM with edits made
   // while subresources were downloading. Include controls outside <form> too.
   // Key by document identity, not URL: two frames may share a URL but differ.
   // Returns the WeakMap (document → control states) materializeFormValues
-  // reads; readable same-origin frames are included.
+  // reads; readable same-origin frames are included. A sensitive control keeps
+  // its slot, so the positional pairing holds, but its value is never read.
   function snapshotFormValues(doc, snapshots) {
     snapshots = snapshots || new WeakMap();
     if (snapshots.has(doc)) {
       return snapshots;
     }
     snapshots.set(doc, formControls(doc).map(function (element) {
+      if (isSensitiveFormControl(element)) {
+        return { tag: element.localName, type: element.type, skipped: true };
+      }
       return {
         tag: element.localName,
         type: element.type,
@@ -432,6 +487,10 @@ globalThis.FDCapture = (function () {
       controls.forEach(function (element, index) {
         const state = snapshot[index];
         if (element.localName !== state.tag || element.type !== state.type) {
+          return;
+        }
+        if (state.skipped) {
+          clearSensitiveValue(element);
           return;
         }
         if (state.tag === "input") {
@@ -470,6 +529,14 @@ globalThis.FDCapture = (function () {
         }
       });
     }
+    // Also when the snapshot did not pair, or this document was fetched rather
+    // than cloned: the markup itself can hold the typed value (React, for one,
+    // copies a controlled input's value into its value attribute).
+    controls.forEach(function (element) {
+      if (isSensitiveFormControl(element)) {
+        clearSensitiveValue(element);
+      }
+    });
   }
 
   // --- CSSOM materialization ----------------------------------------------
@@ -576,6 +643,7 @@ globalThis.FDCapture = (function () {
     snapshotFormValues: function (doc) {
       return snapshotFormValues(doc, null);
     },
-    materializeFormValues: materializeFormValues
+    materializeFormValues: materializeFormValues,
+    isSensitiveFormControl: isSensitiveFormControl
   };
 }());

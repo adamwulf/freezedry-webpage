@@ -8,7 +8,9 @@ formats:
   the file shows the page as it was at capture time, offline, in any browser.
   Current input and textarea values, checkbox/radio states, and single/multiple
   select choices are saved, including controls outside a `<form>` and in
-  readable same-origin frames loaded via `src`. The viewport height is frozen
+  readable same-origin frames loaded via `src`. Passwords, one-time codes,
+  and payment card numbers, security codes, and expiry dates are never saved:
+  those fields are blank in the file. The viewport height is frozen
   at its capture-time value: `vh`-family units, height media queries, a root
   `height: 100%`, and boxes sized against the viewport keep the layout they
   had at capture, in a window of any height. The width stays live.
@@ -144,7 +146,8 @@ freeze-dry internals it relies on, and the engines it has been run in.
 `tests/form-values.cjs` exercises the capture script and vendored freeze-dry
 bundle in Chromium, then reopens the archive with JavaScript disabled and
 external requests blocked. It checks edited/cleared controls, same-origin frames,
-capture-time values, and that the live page remains untouched.
+capture-time values, that password, one-time-code, and card fields reach the
+archive blank, and that the live page remains untouched.
 
 With Playwright and its Chromium browser installed, run
 `node tests/form-values.cjs`. If Playwright is installed outside this repository,
@@ -232,8 +235,14 @@ no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
   the extension is on.
 - Freeze-dry has a hard 90 s deadline, so one dead sub-resource cannot hang a
   capture forever.
-- Freeze-dried HTML includes entered form values (including password and hidden
-  fields). File picker selections and uploaded file contents are not preserved.
+- Freeze-dried HTML includes entered form values, hidden fields included, but
+  never a password field or a field whose `autocomplete` marks a password,
+  a one-time code, or a card's number, security code, or expiry
+  (`cc-number`, `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`). A card
+  field without those `autocomplete` tokens is saved like any other text,
+  and an expiry `<select>` keeps its choice. The PDF and PNG exports show
+  the page as it looks, card numbers included (a password shows as dots).
+  File picker selections and uploaded file contents are not preserved.
   Checkboxes retain their checked state, but the script-only indeterminate
   appearance is not preserved. A single-select dropdown with no selection is saved with
   an empty hidden option to keep it blank. Live form state in cross-origin

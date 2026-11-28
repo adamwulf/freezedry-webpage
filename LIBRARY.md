@@ -171,7 +171,9 @@ removed. The library also does these steps:
 
 - It restores runtime-only CSS (CSSOM rules from Emotion, styled-components,
   and adopted stylesheets).
-- It writes the current form values into the archive.
+- It writes the current form values into the archive, except for
+  passwords, one-time codes, and payment card fields, which are always left
+  blank (see "Fields that are never saved" below).
 - It freezes the viewport height, when `FDViewportUnits` and
   `FDViewportFreeze` are available.
 - It stamps a capture meta tag.
@@ -235,7 +237,7 @@ edit can lose work or, in the cases named below, land on the wrong element:
   position and checks the count, and each control's tag and type. Adding or
   removing any `input`, `textarea`, or `select` skips every form value in
   that document. Reordering controls of the same type writes their values
-  into the wrong controls.
+  into the wrong controls. Sensitive fields are cleared even then.
 - The viewport-freeze pins and writing-mode axes find each element by its
   index path, then check only that element's tag, `id`, `class`, and child
   count. Changing an element's `id`, `class`, or number of children skips
@@ -258,6 +260,42 @@ the freeze (or, with the step-level API, after `materializeCssom`). Note
 that CSS added there, after `afterDry`, is not viewport-frozen: its `vh`
 units and height media stay live.
 
+### Fields that are never saved
+
+No archive holds a value for a sensitive field. There is no option to turn
+this off. `FDCapture.isSensitiveFormControl(control)` returns `true` for:
+
+- an `input` of type `password`;
+- any other `input`, or a `textarea`, whose `autocomplete` attribute has
+  one of these tokens: `current-password`, `new-password`, `one-time-code`,
+  `cc-number`, `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`. The tokens
+  are matched whole, ignoring case, anywhere in the list (`billing
+  cc-number` counts).
+
+Two kinds of control are never sensitive: a `select`, which keeps its
+selection, and an `input` whose type already reflects its value into markup
+or holds no typed text (`hidden`, `checkbox`, `radio`, `submit`, `reset`,
+`button`, `image`, and `file`, which is always cleared anyway). A checkbox
+or radio keeps its checked state. The test looks only at the type and the
+`autocomplete` tokens, so a card field with neither is saved like any other
+field.
+
+What happens to a sensitive field:
+
+- **Snapshot.** `snapshotFormValues` still gives it its place in the list,
+  as `{ tag, type, skipped: true }`, and never reads its value. The count,
+  tag, and type checks in `materializeFormValues` then still line up every
+  other control.
+- **Copy.** `materializeFormValues` writes no value. It removes the `value`
+  attribute from a sensitive `input` and empties a sensitive `textarea`. It
+  does this for every sensitive field in `resource.doc`, also when the
+  snapshot does not pair or is missing, and also in a frame that freeze-dry
+  fetched instead of cloning. The page's own markup can hold the typed value
+  too: React, for example, copies a controlled input's value into its
+  `value` attribute.
+
+The live page is never changed.
+
 ### Step-level API (for a caller that runs freeze-dry itself)
 
 - `FDCapture.snapshotCssom(doc) -> snapshot` reads the live CSSOM.
@@ -266,7 +304,10 @@ units and height media stay live.
   before you add or convert any `<style>` elements.
 - `FDCapture.snapshotFormValues(doc) -> snapshots` reads the live doc and its
   readable same-origin frames. `FDCapture.materializeFormValues(resource,
-  snapshots)` writes them into `resource.doc` before `resource.dry()`.
+  snapshots)` writes them into `resource.doc` before `resource.dry()`. Both
+  skip sensitive fields; see "Fields that are never saved" below.
+- `FDCapture.isSensitiveFormControl(control) -> boolean` is the test both
+  of them use. You can call it on any element.
 - `FDViewportFreeze.create(doc, { viewportUnits }) -> freeze` reads the
   capture viewport now. `freeze.enabled` is `false` when the freeze cannot
   run, and then every step is a no-op. The steps are `census()`,
@@ -457,10 +498,10 @@ optional first argument, as in the README.
 | Test | What it covers |
 |---|---|
 | `tests/markdown-export.cjs` | The extension's Markdown export on the fixtures. |
-| `tests/form-values.cjs` | Form values in the archive. |
+| `tests/form-values.cjs` | Form values in the archive, and sensitive fields left blank. |
 | `tests/viewport-height.cjs` | The viewport-height freeze on every fixture. |
 | `tests/capture-options.cjs` | The `freezeDryPage` options the extension does not use. |
-| `tests/library-node.cjs` | No browser, needs linkedom. Each library file loads as a strict ES module and as a classic script, and `pageToMarkdown` and the capture snapshots run without layout. |
+| `tests/library-node.cjs` | No browser, needs linkedom. Each library file loads as a strict ES module and as a classic script, and `pageToMarkdown` and the capture snapshots run without layout. Sensitive fields keep their snapshot slots and are cleared in the copy. |
 
 **WebKit** (Playwright WebKit 27.2, run once on 2026-11-27):
 `form-values.cjs`, `markdown-export.cjs`, and `capture-options.cjs` pass.
