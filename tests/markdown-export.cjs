@@ -14,9 +14,9 @@
 // to its text first (link and image syntax, escapes, and the data: reference
 // definitions are dropped). List bullets, line breaks, emphasis, and hidden
 // text would never match an element's textContent (and an "absent" check would
-// then pass silently), so a marker must be one block of plain text: an element
-// with text whose only child elements are links and spans that are shown or
-// hidden along with it (see isPlain). Any other marker fails. An "absent"
+// then pass silently), so a marker must be one block of plain text: text
+// alone, or a shown element whose only child elements are shown links and
+// spans (see isPlain). Any other marker fails. An "absent"
 // check still proves only that the marker's whole text is missing: Readability
 // can drop a single span by its class name (a "comment-count", say).
 const assert = require("node:assert/strict");
@@ -59,24 +59,27 @@ function markdownText(markdown) {
 }
 
 function readMarkers() {
-  // Whether the export may drop this element: hidden by attribute or by
-  // layout, invisible, or carrying an ARIA role (the export strips several;
-  // any role counts, to keep this simple). A marker is sound only when each
-  // child with text is dropped exactly when the marker itself is: a hidden
-  // child of a visible marker still counts in textContent, so the marker
-  // could never match the Markdown either way.
-  function mayDrop(element) {
-    return element.matches('[hidden], [aria-hidden="true"], [role]') ||
-      element.getClientRects().length === 0 ||
-      getComputedStyle(element).visibility !== "visible";
+  // A marker of text alone is kept or dropped whole by both export paths. One
+  // with child elements is sound only when the export cannot drop a child and
+  // keep the rest: the two paths drop different things (Readability reads
+  // attributes and inline style on a style-less clone; the page path reads
+  // layout and computed style, and drops a visibility:hidden element only
+  // when it has no children). So the marker and each child with text must be
+  // plainly shown: laid out, visible, and without a hidden, aria-hidden, or
+  // role attribute (any role, to keep this simple).
+  function isShown(element) {
+    return !element.matches('[hidden], [aria-hidden="true"], [role]') &&
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility === "visible";
   }
   function isPlain(element) {
     if (element.querySelector(":not(a):not(span)") !== null) {
       return false;
     }
-    const dropped = mayDrop(element);
-    return Array.from(element.querySelectorAll("*")).every((child) =>
-      child.textContent.trim() === "" || mayDrop(child) === dropped);
+    const children = Array.from(element.querySelectorAll("*"))
+      .filter((child) => child.textContent.trim() !== "");
+    return children.length === 0 ||
+      (isShown(element) && children.every(isShown));
   }
   return {
     mode: document.documentElement.getAttribute("data-md-mode"),
@@ -136,7 +139,7 @@ async function runFixture(browser, base, name, sources) {
       const wanted = normalize(marker.text);
       const found = text.includes(wanted);
       if (!wanted || !marker.plain) {
-        failures.push(`bad marker (it must be one block of plain text; only links and spans inside, shown or hidden along with it): "${wanted}"`);
+        failures.push(`bad marker (it must be text alone, or a shown element holding only shown links and spans): "${wanted}"`);
       } else if (marker.expect === "present" && !found) {
         failures.push(`missing: "${wanted}"`);
       } else if (marker.expect === "absent" && found) {
