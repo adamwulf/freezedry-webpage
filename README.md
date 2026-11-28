@@ -8,7 +8,10 @@ formats:
   the file shows the page as it was at capture time, offline, in any browser.
   Current input and textarea values, checkbox/radio states, and single/multiple
   select choices are saved, including controls outside a `<form>` and in
-  readable same-origin frames loaded via `src`. The viewport height is frozen
+  readable same-origin frames loaded via `src`. A password field, and a
+  field whose `autocomplete` marks it as a password, a one-time code, or a
+  card's number, security code, or expiry, is never saved: it is blank in
+  the file. Other fields are saved as typed (see Known limits). The viewport height is frozen
   at its capture-time value: `vh`-family units, height media queries, a root
   `height: 100%`, and boxes sized against the viewport keep the layout they
   had at capture, in a window of any height. The width stays live.
@@ -144,7 +147,8 @@ freeze-dry internals it relies on, and the engines it has been run in.
 `tests/form-values.cjs` exercises the capture script and vendored freeze-dry
 bundle in Chromium, then reopens the archive with JavaScript disabled and
 external requests blocked. It checks edited/cleared controls, same-origin frames,
-capture-time values, and that the live page remains untouched.
+capture-time values, that password, one-time-code, and card fields reach the
+archive blank, and that the live page remains untouched.
 
 With Playwright and its Chromium browser installed, run
 `node tests/form-values.cjs`. If Playwright is installed outside this repository,
@@ -232,8 +236,26 @@ no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
   the extension is on.
 - Freeze-dry has a hard 90 s deadline, so one dead sub-resource cannot hang a
   capture forever.
-- Freeze-dried HTML includes entered form values (including password and hidden
-  fields). File picker selections and uploaded file contents are not preserved.
+- Freeze-dried HTML includes entered form values, hidden fields included, but
+  never a password field or a field whose `autocomplete` marks a password,
+  a one-time code, or a card's number, security code, or expiry
+  (`current-password`, `new-password`, `one-time-code`, `cc-number`,
+  `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`). The check reads only
+  the field's type and `autocomplete`. So an unmarked one-time-code or card
+  field, or a password a "show password" toggle turned into `type=text`
+  without one of those tokens, is saved like any other text. A `<select>`
+  (such as a card expiry month) keeps its choice, and hidden, checkbox,
+  radio, and button inputs are saved as usual. Only form controls are
+  cleared: text the page shows elsewhere, such as a card preview that
+  mirrors the number as it is typed, is saved as shown. Markup that freeze-dry keeps
+  as text is saved as the page wrote it: the `srcdoc` of a frame the page
+  cannot read, of a frame inside a fetched (cross-origin or sandboxed)
+  frame, or of a frame inside an inline frame that freeze-dry does not
+  process on its own (most of them), and a frame's original
+  `data:` URL. Typing does not change that text, but a page script
+  that copies typed text into it puts that text in the file. The PDF and PNG exports show
+  the page as it looks, card numbers included (a password shows as dots).
+  File picker selections and uploaded file contents are not preserved.
   Checkboxes retain their checked state, but the script-only indeterminate
   appearance is not preserved. A single-select dropdown with no selection is saved with
   an empty hidden option to keep it blank. Live form state in cross-origin

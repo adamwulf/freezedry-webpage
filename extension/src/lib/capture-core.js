@@ -18,6 +18,11 @@
 // - Form values. Edits live in properties rather than HTML defaults. They are
 //   snapshotted before cloning, and serializable defaults are written only
 //   into the archived DOM; see snapshotFormValues / materializeFormValues.
+//   A password input, and a field whose autocomplete marks a password, a
+//   one-time code, or a card's number, code, or expiry, is never saved
+//   (isSensitiveFormControl): an archive is a file that gets shared (Allume
+//   shows it to a whole workspace), and nobody expects a saved page to carry
+//   what they typed into those fields. An unmarked field is saved as usual.
 // - Viewport height. The saved page is opened later in a window of any
 //   height, so everything that resolves against the viewport HEIGHT is frozen
 //   at its capture-time value by src/lib/viewport-freeze.js (FDViewportFreeze,
@@ -36,6 +41,7 @@
 // runs freeze-dry itself (see LIBRARY.md for where each one goes):
 //   FDCapture.snapshotCssom(doc) / FDCapture.materializeCssom(cloneDoc, snapshot)
 //   FDCapture.snapshotFormValues(doc) / FDCapture.materializeFormValues(resource, snapshots)
+//   FDCapture.isSensitiveFormControl(control) -> boolean
 
 globalThis.FDCapture = (function () {
   "use strict";
@@ -51,6 +57,20 @@ globalThis.FDCapture = (function () {
     "dns-prefetch", "manifest", "modulepreload",
     "preconnect", "prefetch", "preload", "prerender"
   ]);
+  // autocomplete tokens that mark a field whose value the archive never holds:
+  // a password, a one-time code, or a payment card's number, code, or expiry.
+  const SENSITIVE_AUTOCOMPLETE_TOKENS = new Set([
+    "current-password", "new-password", "one-time-code",
+    "cc-number", "cc-csc", "cc-exp", "cc-exp-month", "cc-exp-year"
+  ]);
+  // Input types whose value attribute already holds .value (the browser
+  // reflects it) or that hold no typed text, so the capture writes no value.
+  const VALUE_REFLECTING_INPUT_TYPES = new Set([
+    "submit", "reset", "button", "image", "hidden", "checkbox", "radio"
+  ]);
+  // The frames freeze-dry serializes into srcdoc from their parent's dry()
+  // (its updateSrcdocValues), most without a dryResource call of their own.
+  const INLINE_FRAME_SELECTOR = "iframe[srcdoc], iframe:not([src])";
 
   // options (LIBRARY.md has the details):
   //   freezeDry (required)      freeze-dry 1.0.0: its module, its FreezeDryer
@@ -385,18 +405,58 @@ globalThis.FDCapture = (function () {
       });
   }
 
+  // True for a field the archive must not hold a value for: an input of type
+  // password, or a text-holding input or a textarea whose autocomplete tokens
+  // name a password, a one-time code, or a card's number, code, or expiry.
+  // The value-reflecting types (hidden, checkbox, …) are never sensitive:
+  // their value is page markup, not typed text. A card field without those
+  // autocomplete tokens is not detected.
+  function isSensitiveFormControl(control) {
+    const tag = control.localName;
+    if (tag === "input") {
+      // Lowercased for DOMs (linkedom) that return the raw attribute.
+      const type = String(control.type || "").toLowerCase();
+      if (type === "password") {
+        return true;
+      }
+      if (type === "file" || VALUE_REFLECTING_INPUT_TYPES.has(type)) {
+        return false;
+      }
+    } else if (tag !== "textarea") {
+      return false;
+    }
+    return String(control.getAttribute("autocomplete") || "")
+      .toLowerCase()
+      .split(/[\t\n\f\r ]+/)
+      .some(function (token) { return SENSITIVE_AUTOCOMPLETE_TOKENS.has(token); });
+  }
+
+  // A sensitive control in the clone: no value attribute, no textarea text.
+  // A textarea loses the attribute too: a renderer that binds value as an
+  // attribute writes the typed text there.
+  function clearSensitiveValue(element) {
+    element.removeAttribute("value");
+    if (element.localName === "textarea") {
+      element.textContent = "";
+    }
+  }
+
   // Take primitive copies synchronously before freeze-dry clones. Reading the
   // live controls in dryResource would mix capture-time DOM with edits made
   // while subresources were downloading. Include controls outside <form> too.
   // Key by document identity, not URL: two frames may share a URL but differ.
   // Returns the WeakMap (document → control states) materializeFormValues
-  // reads; readable same-origin frames are included.
+  // reads; readable same-origin frames are included. A sensitive control keeps
+  // its slot, so the positional pairing holds, but its value is never read.
   function snapshotFormValues(doc, snapshots) {
     snapshots = snapshots || new WeakMap();
     if (snapshots.has(doc)) {
       return snapshots;
     }
     snapshots.set(doc, formControls(doc).map(function (element) {
+      if (isSensitiveFormControl(element)) {
+        return { tag: element.localName, type: element.type, skipped: true };
+      }
       return {
         tag: element.localName,
         type: element.type,
@@ -422,53 +482,83 @@ globalThis.FDCapture = (function () {
   // Writes the snapshot into one resource's clone (resource.doc), matched to
   // its live document through resource.originalDoc. Positional: run it before
   // anything adds or removes form controls in the clone (resource.dry()).
+  // Every sensitive control is cleared, also when the snapshot does not pair
+  // or this document was fetched rather than cloned: the markup itself can
+  // hold the typed value (React, for one, copies a controlled input's value
+  // into its value attribute).
   function materializeFormValues(resource, snapshots) {
     if (!resource.doc) {
       return;
     }
     const snapshot = snapshots ? snapshots.get(resource.originalDoc) : undefined;
     const controls = formControls(resource.doc);
-    if (snapshot && controls.length === snapshot.length) {
-      controls.forEach(function (element, index) {
-        const state = snapshot[index];
-        if (element.localName !== state.tag || element.type !== state.type) {
-          return;
+    const paired = snapshot !== undefined && controls.length === snapshot.length;
+    controls.forEach(function (element, index) {
+      const state = paired ? snapshot[index] : null;
+      const matches = state !== null &&
+        element.localName === state.tag && element.type === state.type;
+      if ((matches && state.skipped) || isSensitiveFormControl(element)) {
+        clearSensitiveValue(element);
+        return;
+      }
+      if (!matches) {
+        return;
+      }
+      if (state.tag === "input") {
+        if (state.type === "file") {
+          // Browsers cannot restore a file picker from HTML, nor should the
+          // archive imply that it contains the user's local file contents.
+          element.removeAttribute("value");
+        } else if (!VALUE_REFLECTING_INPUT_TYPES.has(state.type)) {
+          // These excluded types already reflect .value into the attribute.
+          // In particular, absent submit/reset values must stay absent so
+          // the browser continues to display its default button label.
+          element.setAttribute("value", state.value);
         }
-        if (state.tag === "input") {
-          if (state.type === "file") {
-            // Browsers cannot restore a file picker from HTML, nor should the
-            // archive imply that it contains the user's local file contents.
-            element.removeAttribute("value");
-          } else if (!["submit", "reset", "button", "image", "hidden", "checkbox", "radio"].includes(state.type)) {
-            // These excluded types already reflect .value into the attribute.
-            // In particular, absent submit/reset values must stay absent so
-            // the browser continues to display its default button label.
-            element.setAttribute("value", state.value);
-          }
-          if (state.type === "checkbox" || state.type === "radio") {
-            element.toggleAttribute("checked", state.checked);
-          }
-        } else if (state.tag === "textarea") {
-          // The HTML parser discards one leading LF immediately after the
-          // opening textarea tag, so protect a user-entered leading newline.
-          element.textContent = state.value.startsWith("\n")
-            ? "\n" + state.value : state.value;
-        } else if (element.options.length === state.selected.length) {
-          Array.from(element.options).forEach(function (option, optionIndex) {
-            option.toggleAttribute("selected", state.selected[optionIndex]);
-          });
-          if (!element.multiple && element.size <= 1 && !state.selected.some(Boolean)) {
-            // A single select auto-selects its first option on reload. An empty,
-            // hidden selection keeps a programmatically cleared select blank.
-            const empty = resource.doc.createElement("option");
-            empty.value = "";
-            empty.hidden = true;
-            empty.disabled = true;
-            empty.setAttribute("selected", "");
-            element.appendChild(empty);
-          }
+        if (state.type === "checkbox" || state.type === "radio") {
+          element.toggleAttribute("checked", state.checked);
         }
-      });
+      } else if (state.tag === "textarea") {
+        // The HTML parser discards one leading LF immediately after the
+        // opening textarea tag, so protect a user-entered leading newline.
+        element.textContent = state.value.startsWith("\n")
+          ? "\n" + state.value : state.value;
+      } else if (element.options.length === state.selected.length) {
+        Array.from(element.options).forEach(function (option, optionIndex) {
+          option.toggleAttribute("selected", state.selected[optionIndex]);
+        });
+        if (!element.multiple && element.size <= 1 && !state.selected.some(Boolean)) {
+          // A single select auto-selects its first option on reload. An empty,
+          // hidden selection keeps a programmatically cleared select blank.
+          const empty = resource.doc.createElement("option");
+          empty.value = "";
+          empty.hidden = true;
+          empty.disabled = true;
+          empty.setAttribute("selected", "");
+          element.appendChild(empty);
+        }
+      }
+    });
+    clearInlineFrames(resource);
+  }
+
+  // The parent's dry() serializes the copy of each inline frame (srcdoc, or
+  // no src) straight into its srcdoc attribute, and most of those frames
+  // never reach dryResource. So clear that copy's sensitive controls now. A
+  // cloned resource caches each frame's copy, so dry() serializes this same
+  // one. Direct children only, per pass: a copy that never dries never
+  // serializes its own inline frames (they keep their literal srcdoc), and a
+  // copy that does dry gets its own pass. Only sensitive controls change; the
+  // frame's other controls keep the values their markup has, as before.
+  function clearInlineFrames(resource) {
+    if (typeof resource.getContentDocOfFrame !== "function") {
+      return;
+    }
+    for (const frame of resource.doc.querySelectorAll(INLINE_FRAME_SELECTOR)) {
+      const inline = resource.getContentDocOfFrame(frame);
+      if (inline && inline.doc) {
+        formControls(inline.doc).filter(isSensitiveFormControl).forEach(clearSensitiveValue);
+      }
     }
   }
 
@@ -576,6 +666,7 @@ globalThis.FDCapture = (function () {
     snapshotFormValues: function (doc) {
       return snapshotFormValues(doc, null);
     },
-    materializeFormValues: materializeFormValues
+    materializeFormValues: materializeFormValues,
+    isSensitiveFormControl: isSensitiveFormControl
   };
 }());
