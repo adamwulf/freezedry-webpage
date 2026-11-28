@@ -8,9 +8,10 @@ formats:
   the file shows the page as it was at capture time, offline, in any browser.
   Current input and textarea values, checkbox/radio states, and single/multiple
   select choices are saved, including controls outside a `<form>` and in
-  readable same-origin frames loaded via `src`. Passwords, one-time codes,
-  and payment card numbers, security codes, and expiry dates are never saved:
-  those fields are blank in the file. The viewport height is frozen
+  readable same-origin frames loaded via `src`. A password field, and a
+  field whose `autocomplete` marks it as a password, a one-time code, or a
+  card's number, security code, or expiry, is never saved: it is blank in
+  the file. Other fields are saved as typed (see Known limits). The viewport height is frozen
   at its capture-time value: `vh`-family units, height media queries, a root
   `height: 100%`, and boxes sized against the viewport keep the layout they
   had at capture, in a window of any height. The width stays live.
@@ -238,9 +239,16 @@ no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
 - Freeze-dried HTML includes entered form values, hidden fields included, but
   never a password field or a field whose `autocomplete` marks a password,
   a one-time code, or a card's number, security code, or expiry
-  (`cc-number`, `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`). A card
-  field without those `autocomplete` tokens is saved like any other text,
-  and an expiry `<select>` keeps its choice. The PDF and PNG exports show
+  (`current-password`, `new-password`, `one-time-code`, `cc-number`,
+  `cc-csc`, `cc-exp`, `cc-exp-month`, `cc-exp-year`). The check reads only
+  the field's type and `autocomplete`. So an unmarked one-time-code or card
+  field, or a password a "show password" toggle turned into `type=text`
+  without one of those tokens, is saved like any other text. A `<select>`
+  (such as a card expiry month) keeps its choice, and hidden, checkbox,
+  radio, and button inputs are saved as usual. Markup that freeze-dry keeps
+  as text is not rewritten: the `srcdoc` of a frame the page cannot read,
+  and a frame's original `data:` URL. Typing never changes that text, so
+  only a value the page itself wrote there stays. The PDF and PNG exports show
   the page as it looks, card numbers included (a password shows as dots).
   File picker selections and uploaded file contents are not preserved.
   Checkboxes retain their checked state, but the script-only indeterminate

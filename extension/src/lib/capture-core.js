@@ -18,10 +18,11 @@
 // - Form values. Edits live in properties rather than HTML defaults. They are
 //   snapshotted before cloning, and serializable defaults are written only
 //   into the archived DOM; see snapshotFormValues / materializeFormValues.
-//   Passwords, one-time codes, and payment card fields are never saved
+//   A password input, and a field whose autocomplete marks a password, a
+//   one-time code, or a card's number, code, or expiry, is never saved
 //   (isSensitiveFormControl): an archive is a file that gets shared (Allume
 //   shows it to a whole workspace), and nobody expects a saved page to carry
-//   what they typed into those fields.
+//   what they typed into those fields. An unmarked field is saved as usual.
 // - Viewport height. The saved page is opened later in a window of any
 //   height, so everything that resolves against the viewport HEIGHT is frozen
 //   at its capture-time value by src/lib/viewport-freeze.js (FDViewportFreeze,
@@ -67,6 +68,9 @@ globalThis.FDCapture = (function () {
   const VALUE_REFLECTING_INPUT_TYPES = new Set([
     "submit", "reset", "button", "image", "hidden", "checkbox", "radio"
   ]);
+  // The frames freeze-dry serializes into srcdoc from their parent's dry()
+  // (its updateSrcdocValues), without a dryResource call of their own.
+  const INLINE_FRAME_SELECTOR = "iframe[srcdoc], iframe:not([src])";
 
   // options (LIBRARY.md has the details):
   //   freezeDry (required)      freeze-dry 1.0.0: its module, its FreezeDryer
@@ -477,66 +481,82 @@ globalThis.FDCapture = (function () {
   // Writes the snapshot into one resource's clone (resource.doc), matched to
   // its live document through resource.originalDoc. Positional: run it before
   // anything adds or removes form controls in the clone (resource.dry()).
+  // Every sensitive control is cleared, also when the snapshot does not pair
+  // or this document was fetched rather than cloned: the markup itself can
+  // hold the typed value (React, for one, copies a controlled input's value
+  // into its value attribute).
   function materializeFormValues(resource, snapshots) {
     if (!resource.doc) {
       return;
     }
     const snapshot = snapshots ? snapshots.get(resource.originalDoc) : undefined;
     const controls = formControls(resource.doc);
-    if (snapshot && controls.length === snapshot.length) {
-      controls.forEach(function (element, index) {
-        const state = snapshot[index];
-        if (element.localName !== state.tag || element.type !== state.type) {
-          return;
-        }
-        if (state.skipped) {
-          clearSensitiveValue(element);
-          return;
-        }
-        if (state.tag === "input") {
-          if (state.type === "file") {
-            // Browsers cannot restore a file picker from HTML, nor should the
-            // archive imply that it contains the user's local file contents.
-            element.removeAttribute("value");
-          } else if (!["submit", "reset", "button", "image", "hidden", "checkbox", "radio"].includes(state.type)) {
-            // These excluded types already reflect .value into the attribute.
-            // In particular, absent submit/reset values must stay absent so
-            // the browser continues to display its default button label.
-            element.setAttribute("value", state.value);
-          }
-          if (state.type === "checkbox" || state.type === "radio") {
-            element.toggleAttribute("checked", state.checked);
-          }
-        } else if (state.tag === "textarea") {
-          // The HTML parser discards one leading LF immediately after the
-          // opening textarea tag, so protect a user-entered leading newline.
-          element.textContent = state.value.startsWith("\n")
-            ? "\n" + state.value : state.value;
-        } else if (element.options.length === state.selected.length) {
-          Array.from(element.options).forEach(function (option, optionIndex) {
-            option.toggleAttribute("selected", state.selected[optionIndex]);
-          });
-          if (!element.multiple && element.size <= 1 && !state.selected.some(Boolean)) {
-            // A single select auto-selects its first option on reload. An empty,
-            // hidden selection keeps a programmatically cleared select blank.
-            const empty = resource.doc.createElement("option");
-            empty.value = "";
-            empty.hidden = true;
-            empty.disabled = true;
-            empty.setAttribute("selected", "");
-            element.appendChild(empty);
-          }
-        }
-      });
-    }
-    // Also when the snapshot did not pair, or this document was fetched rather
-    // than cloned: the markup itself can hold the typed value (React, for one,
-    // copies a controlled input's value into its value attribute).
-    controls.forEach(function (element) {
-      if (isSensitiveFormControl(element)) {
+    const paired = snapshot !== undefined && controls.length === snapshot.length;
+    controls.forEach(function (element, index) {
+      const state = paired ? snapshot[index] : null;
+      const matches = state !== null &&
+        element.localName === state.tag && element.type === state.type;
+      if ((matches && state.skipped) || isSensitiveFormControl(element)) {
         clearSensitiveValue(element);
+        return;
+      }
+      if (!matches) {
+        return;
+      }
+      if (state.tag === "input") {
+        if (state.type === "file") {
+          // Browsers cannot restore a file picker from HTML, nor should the
+          // archive imply that it contains the user's local file contents.
+          element.removeAttribute("value");
+        } else if (!VALUE_REFLECTING_INPUT_TYPES.has(state.type)) {
+          // These excluded types already reflect .value into the attribute.
+          // In particular, absent submit/reset values must stay absent so
+          // the browser continues to display its default button label.
+          element.setAttribute("value", state.value);
+        }
+        if (state.type === "checkbox" || state.type === "radio") {
+          element.toggleAttribute("checked", state.checked);
+        }
+      } else if (state.tag === "textarea") {
+        // The HTML parser discards one leading LF immediately after the
+        // opening textarea tag, so protect a user-entered leading newline.
+        element.textContent = state.value.startsWith("\n")
+          ? "\n" + state.value : state.value;
+      } else if (element.options.length === state.selected.length) {
+        Array.from(element.options).forEach(function (option, optionIndex) {
+          option.toggleAttribute("selected", state.selected[optionIndex]);
+        });
+        if (!element.multiple && element.size <= 1 && !state.selected.some(Boolean)) {
+          // A single select auto-selects its first option on reload. An empty,
+          // hidden selection keeps a programmatically cleared select blank.
+          const empty = resource.doc.createElement("option");
+          empty.value = "";
+          empty.hidden = true;
+          empty.disabled = true;
+          empty.setAttribute("selected", "");
+          element.appendChild(empty);
+        }
       }
     });
+    clearInlineFrames(resource);
+  }
+
+  // freeze-dry never passes an inline frame (srcdoc, or no src) to
+  // dryResource: the parent's dry() serializes the frame's copy straight into
+  // its srcdoc attribute. So clear that copy's sensitive controls now. A
+  // cloned resource caches each frame's copy, so dry() serializes this same
+  // one. Only sensitive controls change there; the frame's other controls
+  // keep the values their markup has, as before.
+  function clearInlineFrames(resource) {
+    if (typeof resource.getContentDocOfFrame !== "function") {
+      return;
+    }
+    for (const frame of resource.doc.querySelectorAll(INLINE_FRAME_SELECTOR)) {
+      const inline = resource.getContentDocOfFrame(frame);
+      if (inline) {
+        materializeFormValues(inline, null);
+      }
+    }
   }
 
   // --- CSSOM materialization ----------------------------------------------

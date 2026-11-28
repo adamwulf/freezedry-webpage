@@ -18,6 +18,16 @@ const SENSITIVE_IDS = [
   "password", "authoredPassword", "syncedPassword", "shownPassword", "newPassword",
   "otp", "ccNumber", "ccCsc", "ccExp", "ccExpMonth", "ccExpYear", "ccTextarea"
 ];
+// Sensitive fields in frames, as [frame id, field id]: two cloned src frames,
+// a readable srcdoc frame, and a source-less frame a script fills.
+const FRAMED_SENSITIVE = [
+  ["frame1", "framedPassword"], ["frame2", "framedPassword"],
+  ["srcdocFrame", "srcdocOtp"], ["blankFrame", "blankPassword"]
+];
+// A sandboxed frame the parent cannot read, so freeze-dry fetches it.
+const FETCHED_FRAME = '<input id="fetchedPassword" type="password" value="SECRET fetched">' +
+  '<input id="fetchedCard" autocomplete="cc-number" value="SECRET fetched card">' +
+  '<input id="fetchedName" value="kept fetched">';
 
 const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
@@ -56,7 +66,23 @@ const fixture = `<!doctype html><title>Form capture regression</title>
 <input id="ccCheckbox" type="checkbox" autocomplete="cc-number">
 </form><input id="outside"><input id="associated" form="form">
 <div id="typedInputs"></div>
-<iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>`;
+<iframe id="frame1" src="/frame"></iframe><iframe id="frame2" src="/frame"></iframe>
+<iframe id="fetchedFrame" sandbox src="/fetched-frame"></iframe>
+<iframe id="srcdocFrame" srcdoc="<input id=srcdocOtp autocomplete=one-time-code value=SECRET-srcdoc>"></iframe>
+<iframe id="blankFrame"></iframe>`;
+
+// The live values of the sensitive fields, top document and frames.
+function readSensitive({ ids, framed }) {
+  return ids.map((id) => document.getElementById(id).value).concat(framed.map(([frame, id]) =>
+    document.getElementById(frame).contentDocument.getElementById(id).value));
+}
+
+// The archive and every frame document inside it. freeze-dry stores a cloned
+// or fetched frame as a base64 data: URL, which a plain text search misses.
+function archivedDocuments(html) {
+  return [html].concat(...Array.from(html.matchAll(/data:text\/html[^,"]*;base64,([A-Za-z0-9+/=]+)/g),
+    (match) => archivedDocuments(Buffer.from(match[1], "base64").toString("utf8"))));
+}
 
 function readState() {
   return Array.from(document.querySelectorAll("input, textarea, select, output, meter, progress"), (element) => ({
@@ -85,7 +111,7 @@ function readState() {
       response.setHeader("Content-Type", "text/html");
       response.end(request.url === "/frame"
         ? '<input id="framed" value="original"><input id="framedPassword" type="password">'
-        : fixture);
+        : request.url === "/fetched-frame" ? FETCHED_FRAME : fixture);
     }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -95,7 +121,7 @@ function readState() {
     const base = `http://127.0.0.1:${server.address().port}`;
     const page = await browser.newPage();
     await page.goto(base);
-    await page.evaluate((sensitiveIds) => {
+    await page.evaluate(({ ids: sensitiveIds, framed }) => {
       const get = (id) => document.getElementById(id);
       get("text").value = 'edited "quotes" & <tags> 😀';
       get("cleared").value = "";
@@ -140,10 +166,17 @@ function readState() {
       }
       for (const id of ["frame1", "frame2"]) {
         get(id).contentDocument.getElementById("framed").value = `edited ${id}`;
-        get(id).contentDocument.getElementById("framedPassword").value = `SECRET ${id}`;
       }
-    }, SENSITIVE_IDS);
+      get("blankFrame").contentDocument.body.innerHTML = '<input id="blankPassword" type="password">';
+      for (const [frame, id] of framed) {
+        const input = get(frame).contentDocument.getElementById(id);
+        input.value = `SECRET ${frame}`;
+        input.setAttribute("value", `SECRET ${frame}`);
+      }
+    }, { ids: SENSITIVE_IDS, framed: FRAMED_SENSITIVE });
     await page.locator("#file").setInputFiles({ name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("file contents") });
+    const liveSensitive = await page.evaluate(readSensitive, { ids: SENSITIVE_IDS, framed: FRAMED_SENSITIVE });
+    assert.ok(liveSensitive.every((value) => value.startsWith("SECRET")), "every sensitive field holds a value");
     const expected = await page.evaluate(readState);
     expected.find((state) => state.id === "file").value = "";
     for (const id of SENSITIVE_IDS) {
@@ -176,8 +209,18 @@ function readState() {
     }, { libs, source, base });
     assert.equal(result.result.ok, true, JSON.stringify(result.result));
     archive = result.html;
-    assert.ok(!archive.includes("SECRET"), "no password, one-time code, or card value reaches the archive");
+    const documents = archivedDocuments(archive);
+    assert.equal(documents.length, 4, "the archive and its two cloned and one fetched frame");
+    for (const html of documents) {
+      assert.ok(!html.includes("SECRET"), "no password, one-time code, or card value reaches the archive");
+    }
+    assert.ok(documents.some((html) => html.includes('value="kept fetched"')), "the fetched frame keeps other values");
+    for (const id of ["srcdocOtp", "blankPassword"]) {
+      assert.ok(archive.includes(id), `the ${id} frame is in the archive`);
+    }
     assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup, "capture must not change live markup");
+    assert.deepEqual(await page.evaluate(readSensitive, { ids: SENSITIVE_IDS, framed: FRAMED_SENSITIVE }),
+      liveSensitive, "capture must not change live sensitive values");
     assert.equal(await page.locator("#text").inputValue(), "late edit", "crawl-time mutation exercised");
     assert.equal(await page.locator("#file").evaluate((input) => input.files.length), 1, "live upload untouched");
     const offline = await browser.newContext({ javaScriptEnabled: false });
@@ -200,7 +243,7 @@ function readState() {
       assert.equal(await reopened.frameLocator(`#${id}`).locator("#framed").inputValue(), `edited ${id}`, id);
       assert.equal(await reopened.frameLocator(`#${id}`).locator("#framedPassword").getAttribute("value"), null, `${id} password`);
     }
-    console.log(`PASS: ${expected.length} controls (${SENSITIVE_IDS.length} sensitive, left blank), two frames, offline script-free reload, capture-time state, live DOM unchanged`);
+    console.log(`PASS: ${expected.length} controls (${SENSITIVE_IDS.length} sensitive, left blank), two cloned, a fetched, a srcdoc, and a source-less frame, offline script-free reload, capture-time state, live DOM unchanged`);
   } finally {
     await browser?.close();
     await new Promise((resolve) => server.close(resolve));

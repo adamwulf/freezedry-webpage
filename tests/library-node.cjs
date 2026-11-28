@@ -181,7 +181,18 @@ function checkSensitiveFormValues() {
     ["code", true], ["hidden", false], ["box", false], ["name", false]
   ]);
 
+  // Count every read of .value; the plain field shows that reads are seen.
+  const reads = {};
+  for (const id of ["plain", "password", "card", "code"]) {
+    reads[id] = 0;
+    Object.defineProperty(get(id), "value", {
+      configurable: true,
+      get() { reads[id] += 1; return "read"; }
+    });
+  }
   const slots = FDCapture.snapshotFormValues(document).get(document);
+  assert.deepEqual(reads, { plain: 1, password: 0, card: 0, code: 0 },
+    "the snapshot never reads a sensitive value");
   assert.equal(slots.length, 8, "a skipped control keeps its slot");
   assert.deepEqual(slots.map((slot) => slot.skipped === true),
     [false, true, true, false, true, false, false, false]);

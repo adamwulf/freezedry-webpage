@@ -171,9 +171,10 @@ removed. The library also does these steps:
 
 - It restores runtime-only CSS (CSSOM rules from Emotion, styled-components,
   and adopted stylesheets).
-- It writes the current form values into the archive, except for
-  passwords, one-time codes, and payment card fields, which are always left
-  blank (see "Fields that are never saved" below).
+- It writes the current form values into the archive. A password input,
+  and a field whose `autocomplete` marks a password, a one-time code, or a
+  card's number, code, or expiry, is always left blank. An unmarked field is
+  saved as usual (see "Fields that are never saved" below).
 - It freezes the viewport height, when `FDViewportUnits` and
   `FDViewportFreeze` are available.
 - It stamps a capture meta tag.
@@ -262,8 +263,9 @@ units and height media stay live.
 
 ### Fields that are never saved
 
-No archive holds a value for a sensitive field. There is no option to turn
-this off. `FDCapture.isSensitiveFormControl(control)` returns `true` for:
+The archive holds no value for a sensitive field. There is no option to
+turn this off. `FDCapture.isSensitiveFormControl(control)` decides which
+fields are sensitive, and it returns `true` only for:
 
 - an `input` of type `password`;
 - any other `input`, or a `textarea`, whose `autocomplete` attribute has
@@ -277,8 +279,9 @@ selection, and an `input` whose type already reflects its value into markup
 or holds no typed text (`hidden`, `checkbox`, `radio`, `submit`, `reset`,
 `button`, `image`, and `file`, which is always cleared anyway). A checkbox
 or radio keeps its checked state. The test looks only at the type and the
-`autocomplete` tokens, so a card field with neither is saved like any other
-field.
+`autocomplete` tokens. So an unmarked one-time-code or card field, or a
+password that a "show password" toggle switched to `type=text` without one
+of the tokens, is saved like any other field.
 
 What happens to a sensitive field:
 
@@ -293,6 +296,19 @@ What happens to a sensitive field:
   fetched instead of cloning. The page's own markup can hold the typed value
   too: React, for example, copies a controlled input's value into its
   `value` attribute.
+- **Inline frames.** freeze-dry never passes a `srcdoc` frame or a frame
+  with no `src` to `dryResource`. The parent's `dry()` writes the frame's
+  copy into its `srcdoc` attribute. So `materializeFormValues` also clears
+  the sensitive fields in those copies of `resource.doc`'s frames, through
+  `resource.getContentDocOfFrame(frame)`. Their other fields are not
+  written. A caller that builds its own `resource` without that method
+  (a linkedom test, say) gets no inline-frame pass.
+
+Markup that freeze-dry keeps as text is not rewritten: the `srcdoc` of a
+frame the page cannot read (a sandboxed one), or of a frame inside a
+fetched document, and the `data:` URL freeze-dry saves in a frame's
+`data-original-src`. Typing into a field never changes that text, so only
+a value the page itself wrote into it stays in the archive.
 
 The live page is never changed.
 
@@ -485,6 +501,12 @@ break them without an error. After changing the bundle, run
    Anything else is read as `{ blob, url }`.
 7. `options.docUrl` replaces `doc.URL` for resolving URLs and for
    `<link rel="original">`.
+8. A `srcdoc` frame or a frame with no `src` (`iframe[srcdoc],
+   iframe:not([src])`) gets no `dryResource` call. The parent resource's
+   `dry()` serializes it into `srcdoc` (`updateSrcdocValues`) from
+   `getContentDocOfFrame(frame)`, which a `DomCloneResource` caches per
+   frame. `materializeFormValues` clears sensitive fields in that cached
+   copy.
 
 The vendored bundle (`extension/src/vendor/freeze-dry.js`) is an esbuild
 build of the CommonJS package. It exports `freezeDry` and `default`, and
