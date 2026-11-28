@@ -1,8 +1,8 @@
 // Run with: node tests/markdown-export.cjs [path/to/playwright] [fixture,fixture…]
 // Requires Playwright and its Chromium browser; no extension build is needed.
 //
-// Runs the real Markdown export (plus the vendored libraries and the image
-// optimizer, in the order the popup injects them) on each .html page in
+// Runs the real Markdown export (plus the vendored libraries, the image
+// optimizer, and the Markdown core, in the order the popup injects them) on each .html page in
 // tests/markdown-fixtures/ (or only the named ones), captures the .md it would
 // download, and checks it against the fixture's markers:
 //
@@ -34,6 +34,7 @@ const SCRIPTS = [
   "src/vendor/turndown.js",
   "src/vendor/turndown-plugin-gfm.js",
   "src/lib/image-optimizer.js",
+  "src/lib/markdown-core.js",
   "src/content/export-markdown.js"
 ];
 const CONTENT_TYPES = {

@@ -10,7 +10,8 @@
 // classic scripts in the tab before their own script runs: the shared image
 // optimizer (src/lib/image-optimizer.js) for both, the viewport-height rewriter
 // (src/lib/viewport-units.js) for freeze-dry, plus the vendored
-// Readability/Turndown libraries for "Export as Markdown". Injections into the
+// Readability/Turndown libraries and the Markdown core
+// (src/lib/markdown-core.js) for "Export as Markdown". Injections into the
 // same tab land in the same isolated world, where classic-script globals
 // persist across executeScript calls, so the action's file groups are injected
 // sequentially and the LAST group's result is the outcome.
@@ -46,7 +47,8 @@
             "src/vendor/readability.js",
             "src/vendor/turndown.js",
             "src/vendor/turndown-plugin-gfm.js",
-            "src/lib/image-optimizer.js"
+            "src/lib/image-optimizer.js",
+            "src/lib/markdown-core.js"
           ],
           ["src/content/export-markdown.js"]
         ]);

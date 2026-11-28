@@ -74,10 +74,14 @@ unpkg (no modifications):
 Unlike freeze-dry these are **classic scripts**, not ES modules — each defines a
 plain global (`Readability`, `TurndownService`, `turndownPluginGfm`). The popup
 injects them with `chrome.scripting.executeScript({ files: [...] })` into the
-active tab, then injects `src/content/export-markdown.js` in a second call; both
-land in the extension's isolated world for the tab, where globals persist across
-calls. Because they are injected (never fetched by the page), they do **not**
-need a `web_accessible_resources` entry.
+active tab (together with the image optimizer and `src/lib/markdown-core.js`,
+which reads these globals), then injects `src/content/export-markdown.js` in a
+second call; both land in the extension's isolated world for the tab, where
+globals persist across calls. Because they are injected (never fetched by the
+page), they do **not** need a `web_accessible_resources` entry.
+
+websnap loads these three files and `src/lib/markdown-core.js` from this
+repository by path, at a pinned commit. Keep the paths stable.
 
 **If you upgrade them**, keep the same download sources, update the version
 table above, and re-check that each file still defines its global when run as a
