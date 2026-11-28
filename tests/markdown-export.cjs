@@ -48,13 +48,16 @@ function normalize(text) {
 }
 
 // Markdown → comparable text: drop the data: reference definitions, image
-// syntax, and link destinations, then undo Turndown's backslash escapes.
+// syntax, and link destinations, then undo Turndown's backslash escapes. Link
+// text and destinations may hold escaped brackets and parentheses (Turndown
+// writes a /wiki/Foo_(bar) link with \( and \)), so the patterns skip any
+// backslash pair.
 function markdownText(markdown) {
   return normalize(markdown
     .replace(/^\[img\d+\]: .*$/gm, "")
-    .replace(/!\[[^\]]*\]\[img\d+\]/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/!\[(?:\\.|[^\\\]])*\]\[img\d+\]/g, " ")
+    .replace(/!\[(?:\\.|[^\\\]])*\]\((?:\\.|[^\\)])*\)/g, " ")
+    .replace(/\[((?:\\.|[^\\\]])*)\]\((?:\\.|[^\\)])*\)/g, "$1")
     .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, "$1"));
 }
 
@@ -66,9 +69,12 @@ function readMarkers() {
   // layout and computed style, and drops a visibility:hidden element only
   // when it has no children). So the marker and each child with text must be
   // plainly shown: laid out, visible, and without a hidden, aria-hidden, or
-  // role attribute (any role, to keep this simple).
+  // role attribute (any role, to keep this simple). An author link (rel or
+  // itemprop "author") is out too: Readability moves the byline into the
+  // "Author:" line and keeps the rest of the paragraph.
   function isShown(element) {
-    return !element.matches('[hidden], [aria-hidden="true"], [role]') &&
+    return !element.matches('[hidden], [aria-hidden="true"], [role], ' +
+      '[rel~="author"], [itemprop*="author"]') &&
       element.getClientRects().length > 0 &&
       getComputedStyle(element).visibility === "visible";
   }

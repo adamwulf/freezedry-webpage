@@ -138,7 +138,8 @@ or `"absent"` on an element, and optionally `data-md-mode="article"` or
 `"page"` on `<html>` for the path the export must take. A marker must be one
 block of plain text: a heading or a paragraph of text alone, or one that is
 shown and holds only shown links and spans (laid out, visible, and without
-a `hidden`, `aria-hidden`, or `role` attribute). A list, a whole footer, a
+a `hidden`, `aria-hidden`, or `role` attribute, and not an author link that
+Readability would move to the byline). A list, a whole footer, a
 hidden element with links inside, an element with hidden or ARIA-role text
 inside, or an element with no text fails as a bad marker, because its text
 could never match the Markdown.
