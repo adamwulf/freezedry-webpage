@@ -2,7 +2,7 @@
 // Requires Playwright and its Chromium browser; no extension build is needed.
 //
 // Captures each .html page in tests/viewport-fixtures/ (or only the named ones)
-// with the real capture script (plus the viewport-units lib the popup injects)
+// with the real capture script (plus the library files the popup injects)
 // at the CAPTURE viewport, reopens the archive, and measures every
 // [data-viewport-check] box. Per marker:
 //
@@ -35,6 +35,12 @@ const LIVE_WIDTHS = [1300, 700];
 const TOLERANCE_PX = 0.5;
 const FIXTURE_DIR = path.join(__dirname, "viewport-fixtures");
 const EXTENSION_DIR = path.join(__dirname, "../extension");
+// The library files the popup injects ahead of the capture script (popup.js).
+const CAPTURE_LIBS = [
+  "src/lib/viewport-units.js",
+  "src/lib/viewport-freeze.js",
+  "src/lib/capture-core.js"
+];
 const CONTENT_TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
 
 function describeMarkers() {
@@ -89,8 +95,8 @@ function round(value) {
 }
 
 // Runs in the fixture page: the extension's content-script surface as far as
-// the capture uses it, then the lib and the capture, as the popup injects them.
-async function captureInPage({ lib, source, base }) {
+// the capture uses it, then the libs and the capture, as the popup injects them.
+async function captureInPage({ libs, source, base }) {
   window.chrome = { runtime: {
     getURL: (resource) => base + "/extension/" + resource,
     sendMessage: async ({ command, url }) => {
@@ -110,7 +116,9 @@ async function captureInPage({ lib, source, base }) {
   URL.createObjectURL = (blob) => { window.capturedBlob = blob; return "blob:viewport-height"; };
   URL.revokeObjectURL = () => {};
   HTMLAnchorElement.prototype.click = () => {};
-  (0, eval)(lib);
+  for (const lib of libs) {
+    (0, eval)(lib);
+  }
   const result = await (0, eval)(source);
   return { result, html: await window.capturedBlob?.text() };
 }
@@ -235,7 +243,8 @@ async function runFixture(browser, base, name, scripts, archives) {
     browser = await chromium.launch({ headless: true });
     const base = `http://127.0.0.1:${server.address().port}`;
     const scripts = {
-      lib: await fs.readFile(path.join(EXTENSION_DIR, "src/lib/viewport-units.js"), "utf8"),
+      libs: await Promise.all(CAPTURE_LIBS.map((lib) =>
+        fs.readFile(path.join(EXTENSION_DIR, lib), "utf8"))),
       source: await fs.readFile(path.join(EXTENSION_DIR, "src/content/capture-page.js"), "utf8")
     };
     const summary = { PASS: 0, FAIL: 0, INERT: 0, fixtureErrors: 0 };

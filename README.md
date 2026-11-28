@@ -55,17 +55,24 @@ are committed as-is (see `extension/src/vendor/README.md`).
   the active tab and injects the content scripts with
   `chrome.scripting.executeScript`.
 - `extension/src/content/capture-page.js` — the freeze-dry action. It loads
-  the vendored freeze-dry bundle with a dynamic `import()`, snapshots the live
-  CSSOM, inlines every sub-resource, freezes the viewport height, and
-  downloads the `.html` from the page.
+  the vendored freeze-dry bundle with a dynamic `import()`, runs the capture
+  library with a `fetchResource` that goes through the service worker (and
+  re-encodes eligible images as webp), and downloads the `.html` from the
+  page.
+- `extension/src/lib/capture-core.js` — the `FDCapture` global, the capture
+  itself: it snapshots the live CSSOM and form values, runs freeze-dry (which
+  the caller passes in) to inline every sub-resource, freezes the viewport
+  height through `FDViewportFreeze`, and stamps the capture meta tag. It makes
+  no extension calls, so Allume's extension can import it.
 - `extension/src/lib/markdown-core.js` — the `FDMarkdown` global, the
   Markdown export's extraction and conversion (the article-vs-page choice,
-  Readability or the full-page cleanup, Turndown). It returns the Markdown
-  body without a header and makes no extension calls, so other tools can load
-  it unmodified (websnap pins this repository and loads it by path, with the
-  three vendored Markdown libraries).
+  Readability or the full-page cleanup, image inlining through caller hooks,
+  Turndown, and the file header). It makes no extension calls, so other tools
+  can load it unmodified (websnap pins this repository and loads it by path,
+  with the three vendored Markdown libraries).
 - `extension/src/content/export-markdown.js` — the Markdown action: it runs
-  the core, inlines images, writes the header, and starts the download.
+  the core with the extension's image fetch and optimizer hooks and starts
+  the download.
 - `extension/src/lib/image-optimizer.js` — the shared `FDImageOptimizer`
   global. Both actions use it to re-encode jpeg/png images as webp when that
   saves enough bytes.
@@ -74,6 +81,11 @@ are committed as-is (see `extension/src/vendor/README.md`).
   `vh`, `vmin`, `vmax`, `vb`, and `vi` lengths (and their `d`/`s`/`l` forms)
   to `var()` lengths and freezes height media features. Ported from the
   Allume extension.
+- `extension/src/lib/viewport-freeze.js` — the `FDViewportFreeze` global, the
+  rest of the viewport-height freeze: the censuses of the live page, the
+  initial-containing-block pins, the writing-mode axes, the root-height bake,
+  and the in-place CSS rewrites of the clone, run from freeze-dry's
+  `dryResource` hook.
 - `extension/src/background/serviceworker.js` — four jobs. First, the
   cross-origin fetch proxy: content scripts cannot read cross-origin
   sub-resources (CORS), so the worker fetches them with the extension's host
@@ -109,6 +121,23 @@ websnap also loads files from this repository by path, at a pinned commit:
 (`extension/src/vendor/readability.js`, `turndown.js`, and
 `turndown-plugin-gfm.js`). Moving or renaming any of them breaks websnap's
 next pin update.
+
+Allume's extension loads the four library files by path from its pinned
+commit: `extension/src/lib/markdown-core.js`, `viewport-units.js`,
+`viewport-freeze.js`, and `capture-core.js`. Moving or renaming any of them
+(or changing `package.json`'s `"files"`) breaks Allume's next pin update.
+
+## Using the capture and Markdown code as a library
+
+The four files in `package.json`'s `"files"` (`markdown-core.js`,
+`viewport-units.js`, `viewport-freeze.js`, and `capture-core.js`, all in
+`extension/src/lib/`) make no extension calls. Other tools can load them
+unchanged: websnap pins this repository and injects the Markdown core, and
+Allume's browser extension installs it as a git dependency
+(`"freezedry-webpage": "github:adamwulf/freezedry-webpage#<commit-sha>"`).
+`LIBRARY.md` is the contract: each function's options and results, the order
+of the capture's steps, what the viewport-height freeze covers, the
+freeze-dry internals it relies on, and the engines it has been run in.
 
 ## Form capture regression test
 
@@ -159,6 +188,21 @@ could never match the Markdown.
 An `"absent"` check proves only that the marker's whole text is missing. Run it the same way as
 the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
 with a comma-separated list of fixture names as an optional second argument.
+
+## Library tests
+
+`tests/capture-options.cjs` runs `FDCapture.freezeDryPage` in Chromium with
+the options the extension itself never passes: the `FreezeDryer` class,
+`prepareClone`, `processSubresource`, a `fetchResource` that returns a Blob,
+`null`, or a promise that never settles, `metaName: null`, an async caller
+`dryResource`, `url`, and the `freezeDry()` fallback. Run it the same way as
+the form test: `node tests/capture-options.cjs [/path/to/node_modules/playwright]`.
+
+`tests/library-node.cjs` needs no browser, only linkedom
+(`npm install linkedom` anywhere). It checks that each library file loads as
+a strict ES module and as a classic script, and that
+`FDMarkdown.pageToMarkdown` and the capture snapshots run on a document with
+no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
 
 ## Permissions
 

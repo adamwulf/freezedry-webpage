@@ -6,6 +6,13 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require(process.argv[2] || "playwright");
 
+// The library files the popup injects ahead of the capture script (popup.js).
+const CAPTURE_LIBS = [
+  "src/lib/viewport-units.js",
+  "src/lib/viewport-freeze.js",
+  "src/lib/capture-core.js"
+];
+
 const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
 <input id="text" value="original"><input id="cleared" value="clear me">
@@ -112,9 +119,10 @@ function readState() {
     const expected = await page.evaluate(readState);
     expected.find((state) => state.id === "file").value = "";
     const originalMarkup = await page.evaluate(() => document.documentElement.outerHTML);
-    const lib = await fs.readFile(path.join(__dirname, "../extension/src/lib/viewport-units.js"), "utf8");
+    const libs = await Promise.all(CAPTURE_LIBS.map((lib) =>
+      fs.readFile(path.join(__dirname, "../extension", lib), "utf8")));
     const source = await fs.readFile(path.join(__dirname, "../extension/src/content/capture-page.js"), "utf8");
-    const result = await page.evaluate(async ({ lib, source, base }) => {
+    const result = await page.evaluate(async ({ libs, source, base }) => {
       window.chrome = { runtime: {
         getURL: () => base + "/vendor.js",
         sendMessage: async ({ url }) => {
@@ -129,10 +137,12 @@ function readState() {
       URL.createObjectURL = (blob) => { window.capturedBlob = blob; return "blob:regression"; };
       URL.revokeObjectURL = () => {};
       HTMLAnchorElement.prototype.click = () => {};
-      (0, eval)(lib);
+      for (const lib of libs) {
+        (0, eval)(lib);
+      }
       const result = await (0, eval)(source);
       return { result, html: await window.capturedBlob?.text() };
-    }, { lib, source, base });
+    }, { libs, source, base });
     assert.equal(result.result.ok, true, JSON.stringify(result.result));
     archive = result.html;
     assert.equal(await page.evaluate(() => document.documentElement.outerHTML), originalMarkup, "capture must not change live markup");
