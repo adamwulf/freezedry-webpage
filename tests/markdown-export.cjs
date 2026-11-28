@@ -15,8 +15,10 @@
 // definitions are dropped). List bullets, line breaks, emphasis, and hidden
 // text would never match an element's textContent (and an "absent" check would
 // then pass silently), so a marker must be one block of plain text: an element
-// with text whose only child elements are visible links and spans. Any other
-// marker fails.
+// with text whose only child elements are links and spans that are shown or
+// hidden along with it (see isPlain). Any other marker fails. An "absent"
+// check still proves only that the marker's whole text is missing: Readability
+// can drop a single span by its class name (a "comment-count", say).
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -57,20 +59,31 @@ function markdownText(markdown) {
 }
 
 function readMarkers() {
-  // A child the export drops (hidden, or an ARIA widget the page path strips)
-  // still counts in textContent, so the marker could never match either.
-  function isDropped(child) {
-    return child.textContent.trim() !== "" &&
-      (child.matches('[hidden], [aria-hidden="true"], [role]') ||
-        child.getClientRects().length === 0);
+  // Whether the export may drop this element: hidden by attribute or by
+  // layout, invisible, or carrying an ARIA role (the export strips several;
+  // any role counts, to keep this simple). A marker is sound only when each
+  // child with text is dropped exactly when the marker itself is: a hidden
+  // child of a visible marker still counts in textContent, so the marker
+  // could never match the Markdown either way.
+  function mayDrop(element) {
+    return element.matches('[hidden], [aria-hidden="true"], [role]') ||
+      element.getClientRects().length === 0 ||
+      getComputedStyle(element).visibility !== "visible";
+  }
+  function isPlain(element) {
+    if (element.querySelector(":not(a):not(span)") !== null) {
+      return false;
+    }
+    const dropped = mayDrop(element);
+    return Array.from(element.querySelectorAll("*")).every((child) =>
+      child.textContent.trim() === "" || mayDrop(child) === dropped);
   }
   return {
     mode: document.documentElement.getAttribute("data-md-mode"),
     markers: Array.from(document.querySelectorAll("[data-md-expect]"), (element) => ({
       expect: element.getAttribute("data-md-expect"),
       text: element.textContent,
-      plain: element.querySelector(":not(a):not(span)") === null &&
-        !Array.from(element.querySelectorAll("*")).some(isDropped)
+      plain: isPlain(element)
     }))
   };
 }
@@ -123,7 +136,7 @@ async function runFixture(browser, base, name, sources) {
       const wanted = normalize(marker.text);
       const found = text.includes(wanted);
       if (!wanted || !marker.plain) {
-        failures.push(`bad marker (it must be one block of plain text; only visible links and spans inside): "${wanted}"`);
+        failures.push(`bad marker (it must be one block of plain text; only links and spans inside, shown or hidden along with it): "${wanted}"`);
       } else if (marker.expect === "present" && !found) {
         failures.push(`missing: "${wanted}"`);
       } else if (marker.expect === "absent" && found) {
