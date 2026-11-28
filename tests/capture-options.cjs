@@ -42,6 +42,8 @@ async function captureWithOptions({ libs, base }) {
     resourceTimeoutMs: 1000,
     // setTimeout would fire Infinity at once; the library uses the default.
     deadlineMs: Infinity,
+    // freeze-dry's own "no crawl budget", passed through as is.
+    timeoutMs: Infinity,
     fetchResource: async (url) => {
       log.fetched.push(url);
       if (url.endsWith("/hang.svg")) {

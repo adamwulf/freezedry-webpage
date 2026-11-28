@@ -39,8 +39,10 @@
 //   are inlined, just before Turndown. container is a detached copy (a clone
 //   of <body>, or Readability's content parsed into a fresh document) that the
 //   hook may change in place; its return value is ignored.
-// - Errors reject the Promise (missing libraries, or a hook that throws). The
-//   core does not wrap them in the extension's { ok: false, error } shape.
+// - Errors reject the Promise (missing libraries, a prepareContainer that
+//   throws, or a Turndown failure). A throw from fetchImage or optimizeImage
+//   only fails that image. The core does not wrap errors in the extension's
+//   { ok: false, error } shape.
 // - result.body: the Turndown output, with no header. With fetchImage it holds
 //   ![alt][imgN] references, and result.imageDefinitions holds their
 //   "[imgN]: data:…" lines. composeDocument writes a header (the extension's

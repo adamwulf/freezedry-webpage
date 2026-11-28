@@ -103,7 +103,11 @@ globalThis.FDCapture = (function () {
       freeze_dry_version: FREEZE_DRY_VERSION
     };
     const metaName = options.metaName === undefined ? CAPTURE_META_NAME : options.metaName;
-    const timeoutMs = timerDelay(options.timeoutMs, FREEZE_DRY_TIMEOUT_MS);
+    // freeze-dry itself reads Infinity as "no crawl budget" (it sets no timer
+    // then), so that one value passes through; the rest follow timerDelay.
+    const timeoutMs = Number(options.timeoutMs) === Infinity
+      ? Infinity
+      : timerDelay(options.timeoutMs, FREEZE_DRY_TIMEOUT_MS);
     const deadlineMs = timerDelay(options.deadlineMs, HARD_DEADLINE_MS);
     const resourceTimeoutMs = timerDelay(options.resourceTimeoutMs, 0);
 

@@ -72,7 +72,8 @@ pass) and is not part of the package.
   Every wait has a bound.
 - Timeouts are milliseconds. A value that is not a positive number, or is
   past 2147483647 (the longest delay `setTimeout` honors, so `Infinity`
-  included), uses the option's default.
+  included), uses the option's default. The one exception is
+  `timeoutMs: Infinity`, which freeze-dry itself reads as "no crawl budget".
 
 ## Markdown: `FDMarkdown`
 
@@ -202,14 +203,18 @@ available.
 2. `snapshotCssom(doc)`, `snapshotFormValues(doc)`, then `freeze.census()`.
 3. `new FreezeDryer(doc, options)` clones the page synchronously. Then
    `prepareClone(clone)` runs, then `run()`.
-4. During the crawl, for each link: `processSubresource`, then
-   `fetchResource`, then that sub-resource's own links (a sheet's `@import`s,
-   fonts, and images, a frame's sub-resources), depth first, and only then
-   the sub-resource's `dryResource`. That step runs `materializeFormValues`
-   (for frames), `resource.dry()`, `freeze.rewriteStylesheet` (for
-   stylesheets), resource-hint removal (for frame documents), and then your
-   `dryResource`. A resource's `dryResource` therefore always runs after
-   those of everything it links to.
+4. The crawl runs for every link of the clone at once (`Promise.all`), so
+   sibling links run concurrently and finish in any order. For each link:
+   `processSubresource`, then `fetchResource`, then all of that
+   sub-resource's own links (a sheet's `@import`s, fonts, and images, a
+   frame's sub-resources) the same way, and only then the sub-resource's
+   `dryResource`. A readable same-origin frame is cloned with the page in
+   step 3, so it is never fetched; only its own sub-resources are. The
+   sub-resource `dryResource` runs `materializeFormValues` (for frames),
+   `resource.dry()`, `freeze.rewriteStylesheet` (for stylesheets),
+   resource-hint removal (for frame documents), and then your `dryResource`.
+   A resource's `dryResource` therefore runs after those of everything it
+   links to, and the root's runs last.
 5. Root `dryResource`: `freeze.beforeDry`, `materializeFormValues`,
    `resource.dry()`, the meta tag, `materializeCssom`, `freeze.afterDry`,
    resource-hint removal, and then your `dryResource`.
@@ -217,24 +222,31 @@ available.
    `freeze.dispose()` runs.
 
 **Keep `prepareClone` edits away from what the capture matches later.** Three
-steps match the clone against snapshots of the live page. Each one skips on
-a mismatch rather than guess, so it never writes to the wrong element, but
-the skip loses work:
+steps match the clone against snapshots of the live page. Each checks what it
+can and skips on a mismatch, but the checks are not complete, so a structural
+edit can lose work or, in the cases named below, land on the wrong element:
 
 - `materializeCssom` pairs `<style>` elements by position. Adding or removing
-  any `<style>` skips the whole CSSOM restore, so CSS from Emotion,
-  styled-components, and adopted sheets is lost.
+  any `<style>` skips filling the empty ones, so CSS from Emotion and
+  styled-components is lost. Adopted stylesheets are still added.
 - `materializeFormValues` pairs the form controls of each document by
-  position. Adding or removing any `input`, `textarea`, or `select` skips
-  every form value in that document.
+  position and checks the count, and each control's tag and type. Adding or
+  removing any `input`, `textarea`, or `select` skips every form value in
+  that document. Reordering controls of the same type writes their values
+  into the wrong controls.
 - The viewport-freeze pins and writing-mode axes find each element by its
-  index path plus its tag, `id`, `class`, and child count. Adding, removing,
-  or reordering elements skips the pins below the change, and changing an
-  element's `id`, `class`, or children skips that element's pins.
+  index path, then check only that element's tag, `id`, `class`, and child
+  count. Changing an element's `id`, `class`, or number of children skips
+  that element's pins. Adding or removing an element shifts the paths of
+  its later siblings and their subtrees. Those pins then skip, or, where the
+  siblings look alike (repeated cards or list items with the same tag and
+  class and no `id`), each lands on its neighbor.
 
 Other attribute edits and text edits are safe. Make CSS and structural edits
 in the root `dryResource` instead, which runs after `materializeCssom` and
-the freeze (or, with the step-level API, after `materializeCssom`).
+the freeze (or, with the step-level API, after `materializeCssom`). Note
+that CSS added there, after `afterDry`, is not viewport-frozen: its `vh`
+units and height media stay live.
 
 ### Step-level API (for a caller that runs freeze-dry itself)
 
