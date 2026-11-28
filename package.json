@@ -1,0 +1,13 @@
+{
+  "name": "freezedry-webpage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Library files for freeze-dry capture and Markdown export, shared by the Freeze-Dry Webpage extension, websnap, and Allume. See LIBRARY.md.",
+  "files": [
+    "extension/src/lib/markdown-core.js",
+    "extension/src/lib/viewport-units.js",
+    "extension/src/lib/viewport-freeze.js",
+    "extension/src/lib/capture-core.js",
+    "LIBRARY.md"
+  ]
+}

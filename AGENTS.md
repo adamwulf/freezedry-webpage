@@ -8,7 +8,7 @@ A Chrome extension (Manifest V3) that saves the current page in four formats: a 
 
 ## Development
 
-There is no build step, no package.json, and no lint. All files are plain JavaScript. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional browser regression tests for form capture, the viewport-height freeze, and the Markdown export are documented in README.md.
+There is no build step and no lint. All files are plain JavaScript. The root `package.json` has no dependencies or scripts: it only lists the library files (and `LIBRARY.md`) for callers that install this repository as a git dependency. The vendored libraries are committed as-is in `extension/src/vendor/`. The optional regression tests (browser tests for form capture, the viewport-height freeze, the Markdown export, and the capture library's options, plus a Node test of the library files under linkedom) are documented in README.md.
 
 To test a change:
 
@@ -52,7 +52,9 @@ Viewport-height freeze (`extension/src/lib/viewport-units.js`, the CSS rewriter,
 3. In the root's `dryResource`, the two path-based applies (initial-containing-block pins, writing-mode axes; `beforeDry`) run first, before `materializeFormValues` and `resource.dry()` change the tree.
 4. After `dry()` and `materializeCssom` (`afterDry`): the CSS rewrites (`<style>`, inline styles, linked-sheet media, media attributes), then the root-height bake, which uses no paths.
 
-These steps depend on freeze-dry internals; see the vendor README before you replace the bundle.
+These steps depend on freeze-dry internals; see `LIBRARY.md` ("freeze-dry 1.0.0 internals relied on") before you replace the bundle.
+
+Library contract (`LIBRARY.md`): the four files in `package.json`'s `"files"` (`markdown-core.js`, `viewport-units.js`, `viewport-freeze.js`, `capture-core.js`) are imported by Allume's extension (Chrome and Safari) at a pinned commit and run in its node tests under linkedom. Each file is one IIFE that assigns one global on `globalThis`, with no `import`/`export` and nothing run at load; it makes no `chrome.*` call, download, or request of its own, and reads only the document it is given and its `defaultView`. When you change a library function's options, results, or order of steps, update `LIBRARY.md` in the same commit, and run `tests/library-node.cjs` and `tests/capture-options.cjs`.
 
 ## Conventions
 

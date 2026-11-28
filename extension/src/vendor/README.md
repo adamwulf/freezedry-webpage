@@ -31,33 +31,24 @@ returns.
 
 ### freeze-dry internals that the capture depends on
 
-The viewport-height freeze (`src/lib/viewport-freeze.js`, run from
-`capture-page.js`) depends on four behaviors of
-freeze-dry 1.0.0. They are not documented API, so a replacement bundle can
-break them without an error:
+The capture library (`src/lib/capture-core.js` and the viewport-height freeze
+in `src/lib/viewport-freeze.js`) depends on behaviors of freeze-dry 1.0.0
+that are not documented API, so a replacement bundle can break them without
+an error. The list is in the top-level `LIBRARY.md` ("freeze-dry 1.0.0
+internals relied on"), which Allume's build of freeze-dry depends on too.
 
-1. A stylesheet resource builds its `blob` (and so the `data:` URL in the
-   archive) from `resource.string`. The freeze shadows `string` with an own
-   property to rewrite a linked or `@imported` sheet.
-2. `dryResource` runs for each sub-resource before it runs for the root
-   document. The root pass reads counts that the sheet passes collected.
-3. `freezeDry()` clones the document synchronously, before its first `await`.
-   The censuses taken just before the call record element paths that must
-   match the clone. The form-value snapshot depends on this too.
-4. A crawled stylesheet ends up as a base64 `data:text/css` URL (with an
-   optional `charset=utf-8`), in a `<link href>` or an `@import`. The freeze
-   decodes that form to freeze the sheet's media queries
-   (`decodeFrozenStylesheet`); any other form is left as it is.
-
-After you replace the bundle, run `tests/viewport-height.cjs` and
-`tests/form-values.cjs` (see the top-level README).
+After you replace the bundle, run `tests/viewport-height.cjs`,
+`tests/form-values.cjs`, and `tests/capture-options.cjs` (see the top-level
+README).
 
 ### How it is loaded
 
 `src/content/capture-page.js` loads the bundle as an ES module via
 `import(chrome.runtime.getURL("src/vendor/freeze-dry.js"))`, so the file must stay
-listed under `web_accessible_resources` in `manifest.json`. The bundle exports
-`{ default, freezeDry }`.
+listed under `web_accessible_resources` in `manifest.json`, and passes the
+module to `FDCapture.freezeDryPage`. The bundle exports `{ default, freezeDry }`.
+`default` is the CommonJS package's whole exports object, so it carries the
+`FreezeDryer` class, which the capture library constructs itself.
 
 ## `readability.js`, `turndown.js`, `turndown-plugin-gfm.js`
 

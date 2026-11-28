@@ -122,6 +122,18 @@ websnap also loads files from this repository by path, at a pinned commit:
 `turndown-plugin-gfm.js`). Moving or renaming any of them breaks websnap's
 next pin update.
 
+## Using the capture and Markdown code as a library
+
+The four files in `package.json`'s `"files"` (`markdown-core.js`,
+`viewport-units.js`, `viewport-freeze.js`, and `capture-core.js`, all in
+`extension/src/lib/`) make no extension calls. Other tools can load them
+unchanged: websnap pins this repository and injects the Markdown core, and
+Allume's browser extension installs it as a git dependency
+(`"freezedry-webpage": "github:adamwulf/freezedry-webpage#<commit-sha>"`).
+`LIBRARY.md` is the contract: each function's options and results, the order
+of the capture's steps, what the viewport-height freeze covers, the
+freeze-dry internals it relies on, and the engines it has been run in.
+
 ## Form capture regression test
 
 `tests/form-values.cjs` exercises the capture script and vendored freeze-dry
@@ -171,6 +183,21 @@ could never match the Markdown.
 An `"absent"` check proves only that the marker's whole text is missing. Run it the same way as
 the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
 with a comma-separated list of fixture names as an optional second argument.
+
+## Library tests
+
+`tests/capture-options.cjs` runs `FDCapture.freezeDryPage` in Chromium with
+the options the extension itself never passes: the `FreezeDryer` class,
+`prepareClone`, `processSubresource`, a `fetchResource` that returns a Blob,
+`null`, or a promise that never settles, `metaName: null`, an async caller
+`dryResource`, `url`, and the `freezeDry()` fallback. Run it the same way as
+the form test: `node tests/capture-options.cjs [/path/to/node_modules/playwright]`.
+
+`tests/library-node.cjs` needs no browser, only linkedom
+(`npm install linkedom` anywhere). It checks that each library file loads as
+a strict ES module and as a classic script, and that
+`FDMarkdown.pageToMarkdown` and the capture snapshots run on a document with
+no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
 
 ## Permissions
 
