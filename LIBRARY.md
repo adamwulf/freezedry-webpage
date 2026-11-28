@@ -302,10 +302,11 @@ What happens to a sensitive field:
   readable `srcdoc` frames and frames with no `src`
   (`resource.getContentDocOfFrame(frame)`) into that frame's `srcdoc`
   attribute. That copy usually gets no `dryResource` call of its own. The
-  exception is a frame with a `src` that has navigated away from its
-  `srcdoc`: freeze-dry then dries the copy as that link's resource too. (A
-  frame that still shows its `srcdoc` and has a `src` fallback has the
-  fallback fetched and dried as a separate resource.) So
+  exception is a frame with a `src` whose copy's URL is not exactly
+  `about:srcdoc` (it navigated, or even just followed an in-frame anchor to
+  `about:srcdoc#…`): that `src` link then uses the copy, so freeze-dry dries
+  it as the link's resource too. Otherwise a `src` link is fetched and
+  dried as a separate resource. So
   `materializeFormValues` also clears the sensitive fields in the copies of
   `resource.doc`'s direct inline frames, before `dry()`. Their other fields
   are not written. Each pass goes one level deep. A copy that never dries
