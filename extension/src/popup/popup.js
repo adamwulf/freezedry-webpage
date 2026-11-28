@@ -8,9 +8,9 @@
 //
 // The freeze-dry and Markdown actions inject content scripts. Both need helper
 // classic scripts in the tab before their own script runs: the shared image
-// optimizer (src/lib/image-optimizer.js) for both, the viewport-height rewriter
-// and freeze (src/lib/viewport-units.js, src/lib/viewport-freeze.js) for
-// freeze-dry, plus the vendored
+// optimizer (src/lib/image-optimizer.js) for both, the capture library and its
+// viewport-height freeze (src/lib/viewport-units.js, viewport-freeze.js, and
+// capture-core.js) for freeze-dry, plus the vendored
 // Readability/Turndown libraries and the Markdown core
 // (src/lib/markdown-core.js) for "Export as Markdown". Injections into the
 // same tab land in the same isolated world, where classic-script globals
@@ -37,7 +37,8 @@
           [
             "src/lib/image-optimizer.js",
             "src/lib/viewport-units.js",
-            "src/lib/viewport-freeze.js"
+            "src/lib/viewport-freeze.js",
+            "src/lib/capture-core.js"
           ],
           ["src/content/capture-page.js"]
         ]);

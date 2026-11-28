@@ -36,7 +36,11 @@ const TOLERANCE_PX = 0.5;
 const FIXTURE_DIR = path.join(__dirname, "viewport-fixtures");
 const EXTENSION_DIR = path.join(__dirname, "../extension");
 // The library files the popup injects ahead of the capture script (popup.js).
-const CAPTURE_LIBS = ["src/lib/viewport-units.js", "src/lib/viewport-freeze.js"];
+const CAPTURE_LIBS = [
+  "src/lib/viewport-units.js",
+  "src/lib/viewport-freeze.js",
+  "src/lib/capture-core.js"
+];
 const CONTENT_TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
 
 function describeMarkers() {

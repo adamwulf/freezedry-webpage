@@ -55,9 +55,15 @@ are committed as-is (see `extension/src/vendor/README.md`).
   the active tab and injects the content scripts with
   `chrome.scripting.executeScript`.
 - `extension/src/content/capture-page.js` — the freeze-dry action. It loads
-  the vendored freeze-dry bundle with a dynamic `import()`, snapshots the live
-  CSSOM, inlines every sub-resource, freezes the viewport height, and
-  downloads the `.html` from the page.
+  the vendored freeze-dry bundle with a dynamic `import()`, runs the capture
+  library with a `fetchResource` that goes through the service worker (and
+  re-encodes eligible images as webp), and downloads the `.html` from the
+  page.
+- `extension/src/lib/capture-core.js` — the `FDCapture` global, the capture
+  itself: it snapshots the live CSSOM and form values, runs freeze-dry (which
+  the caller passes in) to inline every sub-resource, freezes the viewport
+  height through `FDViewportFreeze`, and stamps the capture meta tag. It makes
+  no extension calls, so Allume's extension can import it.
 - `extension/src/lib/markdown-core.js` — the `FDMarkdown` global, the
   Markdown export's extraction and conversion (the article-vs-page choice,
   Readability or the full-page cleanup, image inlining through caller hooks,

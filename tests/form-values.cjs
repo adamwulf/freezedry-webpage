@@ -7,7 +7,11 @@ const path = require("node:path");
 const { chromium } = require(process.argv[2] || "playwright");
 
 // The library files the popup injects ahead of the capture script (popup.js).
-const CAPTURE_LIBS = ["src/lib/viewport-units.js", "src/lib/viewport-freeze.js"];
+const CAPTURE_LIBS = [
+  "src/lib/viewport-units.js",
+  "src/lib/viewport-freeze.js",
+  "src/lib/capture-core.js"
+];
 
 const fixture = `<!doctype html><title>Form capture regression</title>
 <form id="form">
