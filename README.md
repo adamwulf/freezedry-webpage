@@ -250,7 +250,8 @@ no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
   mirrors the number as it is typed, is saved as shown. Markup that freeze-dry keeps
   as text is saved as the page wrote it: the `srcdoc` of a frame the page
   cannot read, of a frame inside a fetched (cross-origin or sandboxed)
-  frame, or of a frame inside another inline frame, and a frame's original
+  frame, or of a frame inside an inline frame that freeze-dry does not
+  process on its own (most of them), and a frame's original
   `data:` URL. Typing does not change that text, but a page script
   that copies typed text into it puts that text in the file. The PDF and PNG exports show
   the page as it looks, card numbers included (a password shows as dots).

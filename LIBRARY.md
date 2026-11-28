@@ -317,7 +317,8 @@ What happens to a sensitive field:
 
 Markup that freeze-dry keeps as text is not rewritten: the `srcdoc` of a
 frame the page cannot read (a sandboxed one), of a frame inside a fetched
-document, or of a frame inside an inline frame, and the `data:` URL
+document, or of a frame inside an inline frame whose copy gets no
+`dryResource` call of its own (see above), and the `data:` URL
 freeze-dry saves in a frame's `data-original-src`. That text is saved as
 the page wrote it. Typing into a field does not change it, but a page
 script that copies typed text into it puts that text in the archive.
