@@ -75,6 +75,11 @@ are committed as-is (see `extension/src/vendor/README.md`).
   `vh`, `vmin`, `vmax`, `vb`, and `vi` lengths (and their `d`/`s`/`l` forms)
   to `var()` lengths and freezes height media features. Ported from the
   Allume extension.
+- `extension/src/lib/viewport-freeze.js` — the `FDViewportFreeze` global, the
+  rest of the viewport-height freeze: the censuses of the live page, the
+  initial-containing-block pins, the writing-mode axes, the root-height bake,
+  and the in-place CSS rewrites of the clone, run from freeze-dry's
+  `dryResource` hook.
 - `extension/src/background/serviceworker.js` — four jobs. First, the
   cross-origin fetch proxy: content scripts cannot read cross-origin
   sub-resources (CORS), so the worker fetches them with the extension's host

@@ -29,9 +29,10 @@ not defined` the moment it parses a stylesheet. The shim defines a stub
 esbuild build with `inject:` or a `banner`) — otherwise the ReferenceError
 returns.
 
-### freeze-dry internals that `capture-page.js` depends on
+### freeze-dry internals that the capture depends on
 
-The viewport-height freeze in `capture-page.js` depends on four behaviors of
+The viewport-height freeze (`src/lib/viewport-freeze.js`, run from
+`capture-page.js`) depends on four behaviors of
 freeze-dry 1.0.0. They are not documented API, so a replacement bundle can
 break them without an error:
 
