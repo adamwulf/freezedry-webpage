@@ -147,10 +147,19 @@
       // article.content is an HTML string whose URLs Readability already made
       // absolute (and whose lazy-loaded images it already fixed).
       const Parser = domParserFor(doc);
-      const parsed = new Parser().parseFromString(
+      let parsed = new Parser().parseFromString(
         article.content,
         "text/html"
       );
+      if (!parsed.body || !parsed.body.firstChild) {
+        // linkedom's DOMParser does not wrap a fragment in <html><body> the
+        // way a browser's does. A browser never gets here: the article path
+        // needs MIN_ARTICLE_CHARS of text, which the parser puts in <body>.
+        parsed = new Parser().parseFromString(
+          "<!doctype html><html><head></head><body>" + article.content + "</body></html>",
+          "text/html"
+        );
+      }
       container = parsed.body;
       title = (article.title || "").trim();
     } else {
