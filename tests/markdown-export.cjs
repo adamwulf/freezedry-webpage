@@ -18,7 +18,7 @@
 // alone, or a shown element whose only child elements are shown links and
 // spans (see isPlain). Any other marker fails. An "absent"
 // check still proves only that the marker's whole text is missing: Readability
-// can drop a single span by its class name (a "comment-count", say).
+// can drop a single span by its class name or id (a "comment-count", say).
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -51,13 +51,16 @@ function normalize(text) {
 // syntax, and link destinations, then undo Turndown's backslash escapes. Link
 // text and destinations may hold escaped brackets and parentheses (Turndown
 // writes a /wiki/Foo_(bar) link with \( and \)), so the patterns skip any
-// backslash pair.
+// backslash pair. A backslash pair outside a link is matched as its own token
+// and kept, so a link can only start at an unescaped "[" (prose like
+// "He \[the senator\] said" must not open one).
 function markdownText(markdown) {
   return normalize(markdown
     .replace(/^\[img\d+\]: .*$/gm, "")
     .replace(/!\[(?:\\.|[^\\\]])*\]\[img\d+\]/g, " ")
     .replace(/!\[(?:\\.|[^\\\]])*\]\((?:\\.|[^\\)])*\)/g, " ")
-    .replace(/\[((?:\\.|[^\\\]])*)\]\((?:\\.|[^\\)])*\)/g, "$1")
+    .replace(/\\.|\[((?:\\.|[^\\\]])*)\]\((?:\\.|[^\\)])*\)/g,
+      (match, text) => (text === undefined ? match : text))
     .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, "$1"));
 }
 
