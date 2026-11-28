@@ -7,6 +7,9 @@
 //
 // A page that looks like a prose article (isProbablyReaderable) is extracted
 // with Readability and converted to GitHub-flavored Markdown with Turndown.
+// Readability never sees the site-wide header and footer (the banner and
+// contentinfo landmarks): its own guards are class-name based, and a footer
+// paragraph that slips past them can outscore real but link-heavy content.
 // Everything else — a dashboard, a list, an app screen — takes the full-page
 // path instead: the whole body is converted, but FIRST every element the
 // browser does not actually render is dropped (display:none from ANY
@@ -77,11 +80,14 @@
     // isProbablyReaderable keeps Readability away from list/dashboard/app pages
     // it would otherwise mangle (dropping most rows and leaving bare bullets);
     // those take the full-page path below. Readability mutates its input, so it
-    // still runs on a clone.
+    // still runs on a clone, and the clone loses the page's site header and
+    // footer first (see stripPageLandmarks).
     let article = null;
     if (isProbablyReaderable(document)) {
       try {
-        article = new Readability(cloneDocumentWithLiveImages()).parse();
+        const readerDocument = cloneDocumentWithLiveImages();
+        stripPageLandmarks(readerDocument);
+        article = new Readability(readerDocument).parse();
       } catch (error) {
         article = null; // an unparseable page just falls back to full-page mode
       }
@@ -365,6 +371,38 @@
       score += Math.sqrt(textContentLength - minContentLength);
       return score > minScore;
     });
+  }
+
+  // Remove the site-wide header and footer — the banner and contentinfo
+  // landmarks — from Readability's copy of the page. They are never the
+  // article, but Readability scores them like any other block, and its own
+  // guard is class-name based: a footer class that also says "content" (the
+  // common `footer content-info`) passes it. On a page whose real content is
+  // link-heavy (a grid of post cards with title and "read more" links), every
+  // Readability attempt cleans the cards away and the footer's one long
+  // paragraph comes back as the "article". A <header> or <footer> inside
+  // article/aside/main/nav/section, or inside an element with the matching
+  // role (article/complementary/main/navigation/region, as in pre-<main>
+  // layouts like <div role="main">), is not a landmark (HTML-AAM): it belongs
+  // to that section, such as a post's title block or a card's date line, and
+  // stays. An explicit role on the header or footer itself wins either way.
+  function stripPageLandmarks(doc) {
+    const scoped = [
+      "article", "aside", "main", "nav", "section",
+      '[role="article"]', '[role="complementary"]', '[role="main"]',
+      '[role="navigation"]', '[role="region"]'
+    ].join(", ");
+    const selector =
+      'header, footer, [role="banner"], [role="contentinfo"]';
+    for (const node of Array.from(doc.querySelectorAll(selector))) {
+      const role = node.getAttribute("role");
+      const isLandmark = role
+        ? role === "banner" || role === "contentinfo"
+        : !(node.parentElement && node.parentElement.closest(scoped));
+      if (isLandmark) {
+        node.remove();
+      }
+    }
   }
 
   // The visibility test Mozilla pairs with isProbablyReaderable: inline style

@@ -1,0 +1,358 @@
+<!doctype html>
+<!--
+  The same news archive as post-card-archive.html, but the one long <p> on the
+  page sits in a page-level <header> (a masthead with the logo, the site blurb,
+  and a quick-links menu) instead of the footer. Without the header half of the
+  landmark stripping, Readability picks that blurb and drops every card, just
+  as it picked the footer blurb in the other fixture. Every card's title and
+  excerpt must reach the Markdown; which path (article or full page) carries
+  them is not part of the check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News - Example Innovation Hub</title>
+<meta name="description" content="Training, support, and connections for academic founders">
+<meta name="author" content="sitebuilder">
+<meta property="og:type" content="article">
+<meta property="og:title" content="News - Example Innovation Hub">
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 0; }
+  .row { display: flex; flex-wrap: wrap; }
+  .col-12 { width: 100%; }
+  .col-lg-4 { width: 33%; }
+  .feat-img img { width: 100%; height: auto; display: block; }
+  .nav .sub-menu { display: none; }
+  .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .site-logo, .logo-slides img { width: 120px; }
+</style>
+</head>
+<body class="blog">
+<div class="wrapper">
+  <div class="preheader"></div>
+  <header class="banner">
+    <div class="container-fluid">
+      <a class="brand" href="/">Example Innovation Hub</a>
+      <button class="navbar-toggle" type="button" aria-expanded="false" aria-controls="menu-main-navigation">
+        <span class="hamburger-box"><span class="hamburger-inner"></span></span>
+      </button>
+      <nav class="nav-primary">
+        <ul id="menu-main-navigation" class="nav">
+          <li class="menu-item menu-item-has-children"><a href="#">About</a>
+            <ul class="sub-menu">
+              <li class="menu-item"><a href="/what-we-do/">What We Do</a></li>
+              <li class="menu-item"><a href="/who-we-are/">Who We Are</a></li>
+              <li class="menu-item"><a href="/our-partners/">Our Partners</a></li>
+            </ul>
+          </li>
+          <li class="menu-item menu-item-has-children"><a href="#">Programs</a>
+            <ul class="sub-menu">
+              <li class="menu-item"><a href="/launch/">Launch</a></li>
+              <li class="menu-item"><a href="/national-teams/">National Teams</a></li>
+            </ul>
+          </li>
+          <li class="menu-item"><a href="/events/">Events</a></li>
+          <li class="active menu-item"><a href="/news/" aria-current="page">News</a></li>
+          <li class="menu-item"><a href="/contact/">Contact</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <header class="site-intro">
+    <div class="container-fluid">
+      <div class="row justify-content-center">
+        <div class="col-12 col-lg-11 col-xl-10">
+          <div class="row my-4">
+            <div class="col-12 col-lg-6 text-center">
+              <img src="card.svg" class="site-logo" alt="Example Innovation Hub">
+            </div>
+            <div class="col-12 col-lg-3">
+              <div class="intro-content">
+                <p>The Example Innovation Hub builds an entrepreneurial mindset in academic research to grow a thriving innovation ecosystem across the region. As part of a national network of hubs, it brings leading research universities together to train, support, and connect academic researchers with the people, programs, and partners they need to carry their discoveries from the lab into the market.</p>
+                <ul class="social-icons">
+                  <li><a href="https://social.example/hub/" target="_blank" rel="noopener noreferrer"><span class="webicon webicon-social"></span></a></li>
+                  <li><a href="mailto:info@hub.example" rel="noopener noreferrer"><span class="webicon webicon-mail"></span></a></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-12 col-lg-3">
+              <ul id="menu-quick-links" class="nav">
+                <li class="menu-item"><a href="/who-we-are/">Who We Are</a></li>
+                <li class="menu-item"><a href="/what-we-do/">What We Do</a></li>
+                <li class="menu-item"><a href="/our-partners/">Our Partners</a></li>
+                <li class="menu-item"><a href="/launch/">Launch</a></li>
+                <li class="menu-item"><a href="/national-teams/">National Teams</a></li>
+                <li class="menu-item"><a href="/faqs/">FAQs</a></li>
+                <li class="menu-item"><a href="/apply/">Apply</a></li>
+                <li class="menu-item"><a href="/become-a-mentor/">Become A Mentor</a></li>
+                <li class="menu-item"><a href="/events/">Events</a></li>
+                <li class="active menu-item"><a href="/news/" aria-current="page">News</a></li>
+                <li class="menu-item"><a href="/contact/">Contact</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+  <div class="wrap container-fluid" role="document">
+    <div class="content row justify-content-center">
+      <main class="main">
+        <div class="page-header">
+          <h1 class="entry-title">News</h1>
+        </div>
+      </main>
+    </div>
+
+    <div class="col-12">
+    </div>
+
+    <div class="col-12">
+      <div class="row justify-content-center">
+        <div class="col-12 col-xl-10">
+
+          <div class="row search-filter">
+            <div class="col-12 col-md-6 col-lg-4">
+              <form role="search" method="get" class="search-form" action="/">
+                <label>
+                  <span class="screen-reader-text">Search for:</span>
+                  <input type="search" class="search-field" placeholder="Search …" value="" name="s">
+                </label>
+                <input type="submit" class="search-submit" value="Search">
+              </form>
+            </div>
+            <div class="col-12 col-md-6 col-lg-8">
+              <select name="cat" id="cat" class="form-select">
+                <option value="-1" selected>Filter by category</option>
+                <option value="1">Uncategorized</option>
+                <option value="4">What’s New</option>
+                <option value="15">News</option>
+                <option value="347">Success Stories</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1012 post type-post status-publish format-standard has-post-thumbnail hentry category-whats-new">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/09/signal-robotics/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-09-28T17:47:08+00:00">September 28, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/09/signal-robotics/">Signal Robotics Turns Hand Gestures into Fleet Commands</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">What if steering a fleet of field robots took nothing more than a turn of the hand?
+For Signal Robotics, a startup spun out of a university lab and an alumnus of the regional training program ... </div>
+                </div>
+                <a href="/2026/09/signal-robotics/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1011 post type-post status-publish format-standard has-post-thumbnail hentry category-whats-new">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/09/lumen-wafer/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-09-23T15:41:20+00:00">September 23, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/09/lumen-wafer/">From Bench to Seed Round: How Lumen Wafer Cut the Risk of a New Sensor</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">&nbsp;
+
+Lumen Wafer has closed a two million dollar seed round, led by regional investors and matched by a federal research grant. The grant funding ... </div>
+                </div>
+                <a href="/2026/09/lumen-wafer/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1010 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/07/ceramic-crowns/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-07-30T15:58:59+00:00">July 30, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/07/ceramic-crowns/">Same-Day Ceramic Crowns Move Closer to the Dental Office</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">A team of mechanical engineers has cut the finishing time for printed ceramic parts from days to minutes, which could let a patient leave with a permanent crown after one visit.
+For anyone who has ever ... </div>
+                </div>
+                <a href="/2026/07/ceramic-crowns/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1009 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/06/campus-printing/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-06-29T13:29:52+00:00">June 29, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/06/campus-printing/">Campus Printing Startup Advances to the International Finals</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">From customer interviews to the world stage: the team won first place at the state pitch contest and moves on to the international round this spring.
+RIVERTON — A student team at the state university ... </div>
+                </div>
+                <a href="/2026/06/campus-printing/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1008 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/05/gridwise/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-05-12T15:43:55+00:00">May 12, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/05/gridwise/">How Gridwise Uses Machine Learning to Speed Up Plant Design</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">For the founder of Gridwise, the hard part was never the software. Instead, it was proving that the tool met the exact needs of the most demanding plant operators. While her ... </div>
+                </div>
+                <a href="/2026/05/gridwise/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1007 post type-post status-publish format-standard has-post-thumbnail hentry category-whats-new">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/05/fourth-university/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-05-11T16:33:14+00:00">May 11, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/05/fourth-university/">A Fourth University Joins the Regional Innovation Network</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">The network has approved a fourth university as a partner institution, which brings its faculty, students, and research labs into the regional training program. This ... </div>
+                </div>
+                <a href="/2026/05/fourth-university/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1006 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/04/business-plan/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-04-20T14:02:41+00:00">April 20, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/04/business-plan/">Two Teams Place at the State Business Plan Competition</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">CAPITAL CITY — The hub is proud to announce that two of its teams placed in the top tier at the state business plan competition, held over three days in April at ... </div>
+                </div>
+                <a href="/2026/04/business-plan/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1005 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/03/brightcell/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-03-17T10:15:00+00:00">March 17, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/03/brightcell/">Lab to Market: The Clean Fuel Startup That Began in a Basement</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">When an idea moves from a campus lab to a growing business, it is a big deal. That is exactly what is happening with Brightcell, a startup that began in the research ... </div>
+                </div>
+                <a href="/2026/03/brightcell/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1004 post type-post status-publish format-standard has-post-thumbnail hentry category-news">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/02/orchard-analytics/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-02-24T09:30:00+00:00">February 24, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/02/orchard-analytics/">Orchard Analytics Finds Its First Customers</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">Through the training program, Orchard Analytics grew from a technical concept into a venture with paying pilot customers.
+</div>
+                </div>
+                <a href="/2026/02/orchard-analytics/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1003 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/02/breathing-model/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-02-03T11:00:00+00:00">February 3, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/02/breathing-model/">Breathing Model Team Wins Two National Awards</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">Through the training program, the breathing model team won two national awards and took real steps toward a product, while sharpening their sense of the market and ... </div>
+                </div>
+                <a href="/2026/02/breathing-model/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1002 post type-post status-publish format-standard has-post-thumbnail hentry category-news category-success-stories">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/01/hand-exoskeleton/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-01-20T18:03:14+00:00">January 20, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/01/hand-exoskeleton/">A Hand Exoskeleton Brings Guided Therapy Home</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">Written by: a startup fellow at the state university&nbsp;
+
+When a postdoctoral researcher joined the rehabilitation robotics lab at the ... </div>
+                </div>
+                <a href="/2026/01/hand-exoskeleton/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 mb-5">
+              <article class="news-archive post-1001 post type-post status-publish format-standard has-post-thumbnail hentry category-news">
+                <div class="feat-img ratio b-lazy b-loaded">
+                  <a href="/2026/01/national-program/" class="hover-effect"><img src="card.svg" alt=""></a>
+                </div>
+                <header>
+                  <time class="updated" datetime="2026-01-08T16:45:00+00:00">January 8, 2026</time>
+                  <h2 class="entry-title" data-md-expect="present"><a href="/2026/01/national-program/">A Research Team Completes the National Program</a></h2>
+                </header>
+                <div class="entry-summary mb-3">
+                  <div class="post_excerpt" data-md-expect="present">The university is proud to celebrate the work of a professor and her research team, who recently completed the national program and are now testing the design with ... </div>
+                </div>
+                <a href="/2026/01/national-program/;" class="btn btn-block">READ MORE</a>
+              </article>
+            </div>
+          </div>
+
+          <nav class="navigation posts-navigation" aria-label="Posts">
+            <h2 class="screen-reader-text">Posts navigation</h2>
+            <div class="nav-links"><div class="nav-previous"><a href="/news/page/2/">« Older posts</a></div></div>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="footer_logos" class="section">
+    <div class="logo-slides f-carousel" id="footerCarousel">
+      <div class="f-carousel__viewport"><div class="f-carousel__track" aria-live="polite">
+        <div class="f-carousel__slide is-selected" data-index="0"><img src="card.svg" alt=""></div>
+        <div class="f-carousel__slide is-selected" data-index="1"><img src="card.svg" alt=""></div>
+        <div class="f-carousel__slide is-selected" data-index="2"><img src="card.svg" alt=""></div>
+        <div class="f-carousel__slide" data-index="3" aria-hidden="true"><img src="card.svg" alt=""></div>
+        <div class="f-carousel__slide" data-index="4" aria-hidden="true"><img src="card.svg" alt=""></div>
+      </div></div>
+      <div class="f-carousel__nav">
+        <button title="Next slide" class="f-button is-next">›</button>
+        <button title="Previous slide" class="f-button is-prev">‹</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <p class="legal">© 2026 Example Innovation Hub. All rights reserved.</p>
+  </footer>
+</div>
+</body>
+</html>

@@ -14,7 +14,10 @@ formats:
   had at capture, in a window of any height. The width stays live.
 - **Export as Markdown** — one readable `.md` file. The extension extracts the
   article content (Readability) and converts it to GitHub-flavored Markdown
-  (Turndown). A page that is not an article (a dashboard, a list) is converted
+  (Turndown). The site-wide `<header>` and `<footer>` are left out before
+  Readability runs, so the site footer's paragraph cannot pass for the
+  article. A page that is not
+  an article (a dashboard, a list) is converted
   whole, with hidden elements and interactive chrome removed. Images are
   inlined as `data:` URIs in reference-style definitions at the bottom of the
   file.
@@ -125,6 +128,26 @@ nothing about the height freeze in Chromium. If its archive does not drift at
 any height or width either, it is reported `INERT` (neither pass nor fail),
 unless it carries `data-viewport-guard`, which makes it a `PASS`.
 
+## Markdown export regression test
+
+`tests/markdown-export.cjs` runs the Markdown export (with the vendored
+libraries and the image optimizer, injected in the popup's order) on each
+`.html` page in `tests/markdown-fixtures/` in Chromium and checks the `.md` it
+would download. A fixture marks the text it expects: `data-md-expect="present"`
+or `"absent"` on an element, and optionally `data-md-mode="article"` or
+`"page"` on `<html>` for the path the export must take. A marker must be one
+block of plain text: a heading or a paragraph of text alone, or one that is
+shown and holds only shown links and spans (laid out, visible, and without
+a `hidden`, `aria-hidden`, or `role` attribute, and not a `rel` or
+`itemprop` "author" link, which Readability moves to the byline). A list, a
+whole footer, a
+hidden element with links inside, an element with hidden or ARIA-role text
+inside, or an element with no text fails as a bad marker, because its text
+could never match the Markdown.
+An `"absent"` check proves only that the marker's whole text is missing. Run it the same way as
+the form test: `node tests/markdown-export.cjs [/path/to/node_modules/playwright]`,
+with a comma-separated list of fixture names as an optional second argument.
+
 ## Permissions
 
 - `action` with `default_popup` — the menu.
@@ -181,6 +204,12 @@ unless it carries `data-viewport-guard`, which makes it a `PASS`.
   at all.
 - The Markdown export decides "article vs. full page" with a 500-character
   threshold (`MIN_ARTICLE_CHARS` in `export-markdown.js`).
+- In article mode, nothing in the site-wide `<header>` or `<footer>` (one that
+  is not inside an `article`, `aside`, `main`, `nav`, or `section`, or an
+  element with the matching ARIA role) or in any element with
+  `role="banner"` or `role="contentinfo"` reaches the Markdown.
+  A byline placed only there is lost unless the page's metadata names the
+  author.
 - The PDF and PNG exports fail while DevTools (or another debugger) is
   attached to the tab; close DevTools and try again.
 - The PDF and PNG exports size the page from the ROOT document
