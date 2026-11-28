@@ -168,7 +168,7 @@ function checkSensitiveFormValues() {
 <input id="plain" value="a"><input id="password" type="PassWord" value="secret">
 <input id="card" autocomplete="billing  CC-NUMBER" value="4242">
 <select id="month" autocomplete="cc-exp-month"><option selected>09</option></select>
-<textarea id="code" autocomplete="one-time-code">123456</textarea>
+<textarea id="code" autocomplete="one-time-code" value="123456">123456</textarea>
 <input id="hidden" type="hidden" autocomplete="cc-number" value="token">
 <input id="box" type="checkbox" autocomplete="cc-number" checked>
 <input id="name" autocomplete="cc-name" value="Ada"></body></html>`;
@@ -217,6 +217,7 @@ function checkSensitiveFormValues() {
     assert.equal(clone.getElementById("password").getAttribute("value"), null, `${label}: password`);
     assert.equal(clone.getElementById("card").getAttribute("value"), null, `${label}: card number`);
     assert.equal(clone.getElementById("code").textContent, "", `${label}: one-time code`);
+    assert.equal(clone.getElementById("code").getAttribute("value"), null, `${label}: one-time code attribute`);
     assert.equal(clone.getElementById("hidden").getAttribute("value"), "token", `${label}: hidden`);
     assert.equal(clone.getElementById("name").getAttribute("value"), "Ada", `${label}: name`);
   }

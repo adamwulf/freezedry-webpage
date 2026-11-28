@@ -432,11 +432,12 @@ globalThis.FDCapture = (function () {
   }
 
   // A sensitive control in the clone: no value attribute, no textarea text.
+  // A textarea loses the attribute too: a renderer that binds value as an
+  // attribute writes the typed text there.
   function clearSensitiveValue(element) {
+    element.removeAttribute("value");
     if (element.localName === "textarea") {
       element.textContent = "";
-    } else {
-      element.removeAttribute("value");
     }
   }
 
@@ -545,9 +546,10 @@ globalThis.FDCapture = (function () {
   // no src) straight into its srcdoc attribute, and most of those frames
   // never reach dryResource. So clear that copy's sensitive controls now. A
   // cloned resource caches each frame's copy, so dry() serializes this same
-  // one. Only direct children: an inline frame's own copy never dries, so a
-  // frame inside it keeps its literal srcdoc. Only sensitive controls change;
-  // the frame's other controls keep the values their markup has, as before.
+  // one. Direct children only, per pass: a copy that never dries never
+  // serializes its own inline frames (they keep their literal srcdoc), and a
+  // copy that does dry gets its own pass. Only sensitive controls change; the
+  // frame's other controls keep the values their markup has, as before.
   function clearInlineFrames(resource) {
     if (typeof resource.getContentDocOfFrame !== "function") {
       return;

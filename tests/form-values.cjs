@@ -155,6 +155,7 @@ function readState() {
       }
       // React-style attribute sync: the typed value is in the markup too.
       get("syncedPassword").setAttribute("value", "SECRET syncedPassword");
+      get("ccTextarea").setAttribute("value", "SECRET ccTextarea");
       // Neighbors that are not sensitive keep their values.
       get("ccName").value = "edited ccName";
       get("ccCheckbox").checked = true;
@@ -224,8 +225,10 @@ function readState() {
       assert.ok(!html.includes("SECRET"), "no password, one-time code, or card value reaches the archive");
     }
     assert.ok(documents.some((html) => html.includes('value="kept fetched"')), "the fetched frame keeps other values");
+    // Only the markup is checked: freeze-dry's srcdoc escaping (README, Known
+    // limits) garbles the quotes, so the child does not reload exactly.
     assert.equal(documents.filter((html) => html.includes("nestedOtp") && html.includes("kept-nested")).length, 2,
-      "both cloned frames keep their srcdoc child and its ordinary value");
+      "each cloned frame's srcdoc child, with its ordinary field's value, is in the archived markup");
     for (const id of ["srcdocOtp", "blankPassword"]) {
       assert.ok(archive.includes(id), `the ${id} frame is in the archive`);
     }
@@ -247,7 +250,7 @@ function readState() {
       assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), "", `${id} keeps its explicit blank label`);
     }
     assert.equal(await reopened.locator("#emptyListbox option").count(), 2, "empty listbox needs no placeholder");
-    for (const id of SENSITIVE_IDS.filter((id) => id !== "ccTextarea")) {
+    for (const id of SENSITIVE_IDS) {
       assert.equal(await reopened.locator(`#${id}`).getAttribute("value"), null, `${id} has no value attribute`);
     }
     for (const id of ["frame1", "frame2"]) {

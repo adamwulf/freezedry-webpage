@@ -281,7 +281,9 @@ or holds no typed text (`hidden`, `checkbox`, `radio`, `submit`, `reset`,
 or radio keeps its checked state. The test looks only at the type and the
 `autocomplete` tokens. So an unmarked one-time-code or card field, or a
 password that a "show password" toggle switched to `type=text` without one
-of the tokens, is saved like any other field.
+of the tokens, is saved like any other field. Only form controls are
+cleared: text the page shows elsewhere, such as a card preview that mirrors
+the number as it is typed, is saved as shown.
 
 What happens to a sensitive field:
 
@@ -290,23 +292,27 @@ What happens to a sensitive field:
   tag, and type checks in `materializeFormValues` then still line up every
   other control.
 - **Copy.** `materializeFormValues` writes no value. It removes the `value`
-  attribute from a sensitive `input` and empties a sensitive `textarea`. It
+  attribute from a sensitive control, and also empties a `textarea`. It
   does this for every sensitive field in `resource.doc`, also when the
   snapshot does not pair or is missing, and also in a frame that freeze-dry
   fetched instead of cloning. The page's own markup can hold the typed value
   too: React, for example, copies a controlled input's value into its
   `value` attribute.
 - **Inline frames.** A resource's `dry()` writes the copy of each of its
-  `srcdoc` frames and frames with no `src` into that frame's `srcdoc`
-  attribute. Most of those frames never get a `dryResource` call of their
-  own (a `srcdoc` frame gets one only when it also has a `src` and has
-  navigated away from its `srcdoc`). So `materializeFormValues` also clears
-  the sensitive fields in those copies of `resource.doc`'s direct child
-  frames, through `resource.getContentDocOfFrame(frame)`, before `dry()`.
-  Their other fields are not written. It goes one level deep: an inline
-  frame's own copy never dries, so a frame inside it keeps its literal
-  `srcdoc`. A caller that builds its own `resource` without
-  `getContentDocOfFrame` (a linkedom test, say) gets no inline-frame pass.
+  readable `srcdoc` frames and frames with no `src`
+  (`resource.getContentDocOfFrame(frame)`) into that frame's `srcdoc`
+  attribute. That copy usually gets no `dryResource` call of its own. The
+  exception is a frame with a `src` that has navigated away from its
+  `srcdoc`: freeze-dry then dries the copy as that link's resource too. (A
+  frame that still shows its `srcdoc` and has a `src` fallback has the
+  fallback fetched and dried as a separate resource.) So
+  `materializeFormValues` also clears the sensitive fields in the copies of
+  `resource.doc`'s direct inline frames, before `dry()`. Their other fields
+  are not written. Each pass goes one level deep. A copy that never dries
+  never serializes its own inline frames, so a frame inside it keeps its
+  literal `srcdoc`. A copy that does dry gets its own pass. A caller that
+  builds its own `resource` without `getContentDocOfFrame` (a linkedom
+  test, say) gets no inline-frame pass.
 
 Markup that freeze-dry keeps as text is not rewritten: the `srcdoc` of a
 frame the page cannot read (a sandboxed one), of a frame inside a fetched
@@ -509,8 +515,10 @@ break them without an error. After changing the bundle, run
 8. A resource's `dry()` serializes each `iframe[srcdoc], iframe:not([src])`
    into its `srcdoc` attribute (`updateSrcdocValues`) from
    `getContentDocOfFrame(frame)`, which a `DomCloneResource` caches per
-   frame. Such a frame gets its own `dryResource` call only when it has a
-   `src` link and its document's URL is not `about:srcdoc`.
+   frame. That cached copy is also the `src` link's resource, and so gets
+   its own `dryResource` call, only when the frame has a `src` and the
+   copy's URL is not `about:srcdoc` (`cloneFramedDocs`). Otherwise a `src`
+   link is fetched and dried as a separate resource.
    `materializeFormValues` clears sensitive fields in that cached copy.
 
 The vendored bundle (`extension/src/vendor/freeze-dry.js`) is an esbuild
