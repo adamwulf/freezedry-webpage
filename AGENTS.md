@@ -54,7 +54,7 @@ Viewport-height freeze (`extension/src/lib/viewport-units.js`, the CSS rewriter,
 
 These steps depend on freeze-dry internals; see `LIBRARY.md` ("freeze-dry 1.0.0 internals relied on") before you replace the bundle.
 
-Library contract (`LIBRARY.md`): the four files in `package.json`'s `"files"` (`markdown-core.js`, `viewport-units.js`, `viewport-freeze.js`, `capture-core.js`) are imported by Allume's extension (Chrome and Safari) at a pinned commit and run in its node tests under linkedom. Each file is one IIFE that assigns one global on `globalThis`, with no `import`/`export` and nothing run at load; it makes no `chrome.*` call, download, or request of its own, and reads only the document it is given and its `defaultView`. When you change a library function's options, results, or order of steps, update `LIBRARY.md` in the same commit, and run `tests/library-node.cjs` and `tests/capture-options.cjs`.
+Library contract (`LIBRARY.md`): the four files in `package.json`'s `"files"` (`markdown-core.js`, `viewport-units.js`, `viewport-freeze.js`, `capture-core.js`) are imported by Allume's extension (Chrome and Safari) by path at a pinned commit and run in its node tests under linkedom, so keep those paths stable too. Each file is one IIFE that assigns one global on `globalThis`, with no `import`/`export` and nothing run at load; it makes no `chrome.*` call, download, or request of its own, and reads only the document it is given and its `defaultView`. When you change a library function's options, results, or order of steps, update `LIBRARY.md` in the same commit, and run `tests/library-node.cjs` and `tests/capture-options.cjs`.
 
 ## Conventions
 

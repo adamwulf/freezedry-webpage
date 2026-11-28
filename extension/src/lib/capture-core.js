@@ -44,6 +44,8 @@ globalThis.FDCapture = (function () {
   const CAPTURE_META_NAME = "freezedry-webpage-capture";
   const FREEZE_DRY_TIMEOUT_MS = 30000; // freeze-dry's own crawl budget
   const HARD_DEADLINE_MS = 90000; // backstop: one dead sub-resource must not hang forever
+  // The longest delay setTimeout honors; a larger one (or Infinity) fires at once.
+  const MAX_TIMER_MS = 2147483647;
   // Preload/prefetch/etc. hints describe a live network the archive can't use.
   const NON_ARCHIVAL_RELATIONS = new Set([
     "dns-prefetch", "manifest", "modulepreload",
@@ -101,9 +103,9 @@ globalThis.FDCapture = (function () {
       freeze_dry_version: FREEZE_DRY_VERSION
     };
     const metaName = options.metaName === undefined ? CAPTURE_META_NAME : options.metaName;
-    const timeoutMs = positiveNumber(options.timeoutMs, FREEZE_DRY_TIMEOUT_MS);
-    const deadlineMs = positiveNumber(options.deadlineMs, HARD_DEADLINE_MS);
-    const resourceTimeoutMs = positiveNumber(options.resourceTimeoutMs, 0);
+    const timeoutMs = timerDelay(options.timeoutMs, FREEZE_DRY_TIMEOUT_MS);
+    const deadlineMs = timerDelay(options.deadlineMs, HARD_DEADLINE_MS);
+    const resourceTimeoutMs = timerDelay(options.resourceTimeoutMs, 0);
 
     // Aborting this stops freeze-dry's crawl if the hard deadline fires;
     // freeze-dry threads the signal into fetchResource so no new sub-resource
@@ -170,7 +172,7 @@ globalThis.FDCapture = (function () {
         // rewritten too. Root document only: a framed document has its own
         // viewport, so its CSS keeps resolving against the frame box.
         if (viewportFreeze) {
-          viewportFreeze.afterDry(resource.doc);
+          viewportFreeze.afterDry(resource.doc, head);
         }
       }
 
@@ -291,8 +293,12 @@ globalThis.FDCapture = (function () {
       typeof value.prototype.run === "function";
   }
 
-  function positiveNumber(value, fallback) {
-    return Number(value) > 0 ? Number(value) : fallback;
+  // A caller's timeout in ms, or the fallback for anything setTimeout cannot
+  // honor: not a positive number, or past MAX_TIMER_MS (Infinity included),
+  // which setTimeout would fire at once.
+  function timerDelay(value, fallback) {
+    const delay = Number(value);
+    return delay > 0 && delay <= MAX_TIMER_MS ? delay : fallback;
   }
 
   // freeze-dry's fetchResource contract, from the caller's: a Blob becomes

@@ -63,9 +63,16 @@ pass) and is not part of the package.
   work on clones. The one exception is in the capture: if the window is
   resized during a capture, a hidden iframe the size of the captured viewport
   is appended to answer media queries. It is removed when the capture ends.
-- Fail open. A failed, null, or hung image or sub-resource leaves that
-  resource as it was, and it never fails the export or capture. Every wait has
-  a bound.
+- Fail open. A failed or null image or sub-resource leaves that resource as
+  it was, and it never fails the export or the capture. A hung Markdown image
+  is bounded by `imageTimeoutMs` and keeps its URL. A hung capture
+  sub-resource is bounded only by `resourceTimeoutMs`, or by a
+  `fetchResource` that honors `init.signal` (which freeze-dry aborts after
+  `timeoutMs`). Without either, `deadlineMs` rejects the whole capture.
+  Every wait has a bound.
+- Timeouts are milliseconds. A value that is not a positive number, or is
+  past 2147483647 (the longest delay `setTimeout` honors, so `Infinity`
+  included), uses the option's default.
 
 ## Markdown: `FDMarkdown`
 
@@ -111,7 +118,9 @@ the original's type when the chosen blob has none.
 | `imagesInlined`, `imagesTotal` | Image elements swapped to a definition, and image elements that were candidates. Both are 0 without `fetchImage`. |
 | `imageDefinitions` | The `[imgN]: data:…` lines that `body` references. Empty without `fetchImage`. |
 
-Errors reject the Promise: missing libraries, or a caller hook that throws.
+Errors reject the Promise: missing libraries, a `prepareContainer` that throws,
+or a Turndown failure. A throw from `fetchImage` or `optimizeImage` never
+rejects: it counts as a failed image (see above).
 
 **Article or page.** A page that reads like prose (Readability's
 `isProbablyReaderable`) goes through Readability, after the site-wide
@@ -168,7 +177,7 @@ removed. The library also does these steps:
 | Option | Default | Meaning |
 |---|---|---|
 | `freezeDry` | required | freeze-dry 1.0.0 as its module (`FreezeDryer` and `freezeDry` at the top level or under `default`), its `FreezeDryer` class, or its `freezeDry` function. The class is preferred: the library constructs it itself. The library never imports freeze-dry. |
-| `fetchResource(url, init)` | required | Called for every sub-resource with its absolute URL and freeze-dry's `{ cache, redirect, signal }`. It may resolve to a `Blob`, a `{ blob, url }` (use `url` to report the post-redirect URL, which a stylesheet's relative URLs resolve against), a `Response`, or `null`. A `null` or a rejection fails that one sub-resource: freeze-dry skips it, its link keeps its non-`data:` URL (which the archive's CSP blocks), and the capture goes on. |
+| `fetchResource(url, init)` | required | Called for every sub-resource with its absolute URL and freeze-dry's `{ cache, redirect, signal }`. It may resolve to a `Blob`, a `{ blob, url }` (use `url` to report the post-redirect URL, which a stylesheet's relative URLs resolve against), a `Response`, or `null`. A `null` or a rejection fails that one sub-resource: freeze-dry skips it, its link keeps its non-`data:` URL (which the archive's CSP blocks), and the capture goes on. A `Response` is used whatever its status, so a 404 page would be inlined as the resource: return `null` for a failed status. A fetch that never settles and ignores `init.signal` holds the crawl open until `deadlineMs` rejects the whole capture, so set `resourceTimeoutMs` when your fetch cannot be aborted (a message to a worker, say). |
 | `url` | `doc.URL` | The source URL, written to the meta tag and given to freeze-dry as `docUrl`. Relative URLs then resolve against it, and freeze-dry writes it as `<link rel="original">`. |
 | `now` | when the call starts | The capture time, used for the meta tag and freeze-dry's `Memento-Datetime`. |
 | `timeoutMs` | 30000 | freeze-dry's own crawl budget. When it runs out, freeze-dry aborts the `signal` it passes to `fetchResource`. Once the pending fetches settle, the capture finishes with what has loaded, so honor `init.signal`. |
@@ -194,21 +203,38 @@ available.
 3. `new FreezeDryer(doc, options)` clones the page synchronously. Then
    `prepareClone(clone)` runs, then `run()`.
 4. During the crawl, for each link: `processSubresource`, then
-   `fetchResource`, then the sub-resource's `dryResource`. That step runs
-   `materializeFormValues` (for frames), `resource.dry()`,
-   `freeze.rewriteStylesheet` (for stylesheets), resource-hint removal (for
-   frame documents), and then your `dryResource`.
+   `fetchResource`, then that sub-resource's own links (a sheet's `@import`s,
+   fonts, and images, a frame's sub-resources), depth first, and only then
+   the sub-resource's `dryResource`. That step runs `materializeFormValues`
+   (for frames), `resource.dry()`, `freeze.rewriteStylesheet` (for
+   stylesheets), resource-hint removal (for frame documents), and then your
+   `dryResource`. A resource's `dryResource` therefore always runs after
+   those of everything it links to.
 5. Root `dryResource`: `freeze.beforeDry`, `materializeFormValues`,
    `resource.dry()`, the meta tag, `materializeCssom`, `freeze.afterDry`,
    resource-hint removal, and then your `dryResource`.
 6. freeze-dry finishes the snapshot (CSP, `Memento-Datetime`, charset), and
    `freeze.dispose()` runs.
 
-**Do not change the clone's element structure in `prepareClone`.** Adding,
-removing, or reordering elements makes the viewport-freeze pins and the form
-values, which are matched by element path and by position, skip the
-elements that moved. A structural fingerprint check makes a moved element a
-skip, never a wrong match. Attribute and text edits are safe.
+**Keep `prepareClone` edits away from what the capture matches later.** Three
+steps match the clone against snapshots of the live page. Each one skips on
+a mismatch rather than guess, so it never writes to the wrong element, but
+the skip loses work:
+
+- `materializeCssom` pairs `<style>` elements by position. Adding or removing
+  any `<style>` skips the whole CSSOM restore, so CSS from Emotion,
+  styled-components, and adopted sheets is lost.
+- `materializeFormValues` pairs the form controls of each document by
+  position. Adding or removing any `input`, `textarea`, or `select` skips
+  every form value in that document.
+- The viewport-freeze pins and writing-mode axes find each element by its
+  index path plus its tag, `id`, `class`, and child count. Adding, removing,
+  or reordering elements skips the pins below the change, and changing an
+  element's `id`, `class`, or children skips that element's pins.
+
+Other attribute edits and text edits are safe. Make CSS and structural edits
+in the root `dryResource` instead, which runs after `materializeCssom` and
+the freeze (or, with the step-level API, after `materializeCssom`).
 
 ### Step-level API (for a caller that runs freeze-dry itself)
 
@@ -221,7 +247,12 @@ skip, never a wrong match. Attribute and text edits are safe.
   snapshots)` writes them into `resource.doc` before `resource.dry()`.
 - `FDViewportFreeze.create(doc, { viewportUnits }) -> freeze` reads the
   capture viewport now. `freeze.enabled` is `false` when the freeze cannot
-  run, and then every step is a no-op.
+  run, and then every step is a no-op. The steps are `census()`,
+  `beforeDry(cloneDoc, restoredCss)`, `rewriteStylesheet(resource)`,
+  `afterDry(cloneDoc, head)`, and `dispose()`. `head` is optional: it is the
+  element the injected `<style>`s go into. By default that is the clone's
+  `<head>`, created only when a style has to go in. Pass your own when the
+  root is not HTML (an SVG file), where `cloneDoc.head` is `null`.
 
 These calls are safe right before `new FreezeDryer(doc, …)` in your own code.
 They only read the live page:
@@ -255,7 +286,7 @@ function dryResource(resource, isRoot) {
     // CSS you add or convert here (data:text/css links into <style>, say) is
     // rewritten and media-frozen by afterDry. After afterDry it is left alone,
     // but a linked sheet's units and media are already frozen by then too.
-    freeze.afterDry(resource.doc);
+    freeze.afterDry(resource.doc);                   // or afterDry(resource.doc, yourHead)
     // Edits that must not be rewritten (a meta tag, say) can go anywhere.
   }
 }
@@ -272,13 +303,18 @@ The width stays live. Every rewrite happens in place, so each declaration
 keeps its place in the cascade.
 
 1. **Units.** `vh`, `vmin`, `vmax`, `vb`, `vi`, and their `d`/`s`/`l` forms
-   become `calc(var(--freezedry-<unit>, 1<authored unit>) * N)`. This happens
-   in `<style>` elements, inline `style` attributes, linked and `@import`ed
-   stylesheets (rewritten during the crawl), and the CSS restored from the
-   CSSOM.
-   - `:root` defines `--freezedry-vh` as the capture height in px. The
-     width-axis variables hold `1vw`, so `vmin` and `vmax` compare the live
-     width with the frozen height. `vw` is never rewritten.
+   become `calc(var(--freezedry-<base unit>, 1<authored unit>) * N)`. This
+   happens in `<style>` elements, inline `style` attributes, linked and
+   `@import`ed stylesheets (rewritten during the crawl), and the CSS restored
+   from the CSSOM.
+   - The dynamic, small, and large forms collapse onto the static unit's
+     variable. `100dvh` becomes `calc(var(--freezedry-vh, 1dvh) * 100)`. The
+     five variables are `--freezedry-vh`, `-vmin`, `-vmax`, `-vb`, and `-vi`.
+     A static capture has no retracting browser UI, so the three forms are
+     equal.
+   - `:root` defines `--freezedry-vh` as one percent of the capture height,
+     in px. The width-axis variables hold `1vw`, so `vmin` and `vmax` compare
+     the live width with the frozen height. `vw` is never rewritten.
    - The `var()` fallback keeps the authored unit wherever the variables do
      not reach, such as an iframe's own stylesheet.
    - Comments, strings, `url()` tokens, selectors, and identifiers such as
@@ -293,12 +329,16 @@ keeps its place in the cascade.
    document's linked and imported sheets. If the window was resized after the
    census, the answer comes from a hidden iframe of the captured size. A
    feature the engine cannot evaluate is kept as authored.
-3. **Root and body heights.** A root `height`, `min-height`, or `max-height`
-   in percent (bare or inside `calc()`, `min()`, `max()`, or `clamp()`) or as
-   a fill keyword (`-webkit-fill-available`, `stretch`) is baked as inline
-   `!important` px. In quirks mode the body's is baked too. A body fill
-   keyword under an auto root is baked only when the body's margin box was
-   exactly the viewport height.
+3. **Root and body heights.** These are baked as inline `!important` px:
+   - On the root (and in quirks mode on the body too): a `height`,
+     `min-height`, or `max-height` in percent (bare or inside `calc()`,
+     `min()`, `max()`, or `clamp()`) or as a fill keyword
+     (`-webkit-fill-available`, `stretch`).
+   - In standards mode, a body fill keyword, only when the body's margin box
+     was exactly the viewport height.
+   - The value written: `height`, and any property with a fill keyword,
+     becomes the element's used height. A `min-height` or `max-height`
+     percentage becomes the px it resolves to.
 4. **Absolute boxes against the initial containing block.** This applies to
    a computed-`absolute` element with no containing-block ancestor.
    - A percentage `top` becomes its used px.
@@ -311,12 +351,18 @@ keeps its place in the cascade.
      horizontal axis stay live.
    - These count as containing-block ancestors, each measured in Chromium:
      - `position` other than `static`.
-     - On a box that is not plain inline: `transform`, `translate`,
-       `rotate`, `scale`, `transform-style: preserve-3d`, `offset-path`,
-       and `perspective`.
-     - On a box other than the root: `filter` and `backdrop-filter`.
-     - `will-change` naming any of those properties, `position`, or
-       `contain`.
+     - On a box whose `display` is not `inline`: a `transform`, `translate`,
+       `rotate`, `scale`, `offset-path`, or `perspective` other than `none`;
+       `transform-style: preserve-3d`; or a `will-change` that names
+       `transform`, `-webkit-transform`, `translate`, `rotate`, `scale`,
+       `perspective`, `-webkit-perspective`, `transform-style`,
+       `offset-path`, or `offset-position`.
+     - On a box other than the root: a `filter` or `backdrop-filter` other
+       than `none`, or a `will-change` that names `filter`,
+       `-webkit-filter`, or `backdrop-filter`.
+     - On any box: a `will-change` that names `position` or `contain`.
+       `will-change` names are matched whole, so `transform-origin` does not
+       count.
      - `contain: layout`, `paint`, `strict`, or `content`.
      - `content-visibility: auto` or `hidden`.
    - `container-type` does not contain.

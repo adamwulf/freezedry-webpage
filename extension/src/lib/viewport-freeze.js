@@ -40,8 +40,10 @@
 //                                         resource.dry())
 //   freeze.rewriteStylesheet(resource)    each stylesheet resource (no .doc),
 //                                         after resource.dry()
-//   freeze.afterDry(cloneDoc)             root resource, after dry() and after
-//                                         any CSS restored into the clone
+//   freeze.afterDry(cloneDoc, head)       root resource, after dry() and after
+//                                         any CSS restored into the clone;
+//                                         head is optional (the head to put
+//                                         the injected styles in)
 //   freeze.dispose()                      when the capture ends
 //
 // restoredCss lists CSS text that will be written into the clone after
@@ -126,17 +128,27 @@ globalThis.FDViewportFreeze = (function () {
           warnFreezeStep("linked stylesheet rewrite", error);
         }
       },
-      afterDry: function (cloneDoc) {
+      afterDry: function (cloneDoc, head) {
         if (!cloneDoc || !viewportUnitVariables) {
           return;
         }
-        let head = cloneDoc.head;
-        if (!head) {
-          head = cloneDoc.createElement("head");
-          cloneDoc.documentElement.insertBefore(head, cloneDoc.documentElement.firstChild);
-        }
+        // The caller's head when it passes one (the capture passes the head it
+        // put its meta tag in), else the clone's own, made only when a style
+        // has to go in. cloneDoc.head is null when the root is not HTML (an
+        // SVG file opened in a tab), so the head a caller made would be missed.
+        const headFor = function () {
+          if (!head) {
+            head = cloneDoc.head || Array.from(cloneDoc.documentElement.children)
+              .find(function (child) { return child.localName === "head"; });
+          }
+          if (!head) {
+            head = cloneDoc.createElement("head");
+            cloneDoc.documentElement.insertBefore(head, cloneDoc.documentElement.firstChild);
+          }
+          return head;
+        };
         try {
-          applyViewportUnitRewrites(cloneDoc, head, pseudoAxisRules);
+          applyViewportUnitRewrites(cloneDoc, headFor, pseudoAxisRules);
         } catch (error) {
           warnFreezeStep("CSS rewrite", error);
         }
@@ -271,7 +283,7 @@ globalThis.FDViewportFreeze = (function () {
     // Rewrites the clone's own CSS, freezes its height-derived media, and
     // injects the :root variables the rewrites resolve against, with the rules
     // that give pseudo-elements their own axis.
-    function applyViewportUnitRewrites(cloneDoc, head, axisRules) {
+    function applyViewportUnitRewrites(cloneDoc, headFor, axisRules) {
       const rewrites = linkedUnitRewrites + rewriteStyleElements(cloneDoc) +
         rewriteInlineStyles(cloneDoc);
       freezeLinkedStylesheetMedia(cloneDoc);
@@ -281,12 +293,13 @@ globalThis.FDViewportFreeze = (function () {
         // the variables work from anywhere in the document.
         const style = cloneDoc.createElement("style");
         style.textContent = viewportUnitVariables;
-        head.appendChild(style);
+        headFor().appendChild(style);
       }
       if (axisRules) {
         // First in head, which is what makes its layer the first one.
         const style = cloneDoc.createElement("style");
         style.textContent = viewportUnits.rewrite(axisRules, null).css;
+        const head = headFor();
         head.insertBefore(style, head.firstChild);
       }
     }

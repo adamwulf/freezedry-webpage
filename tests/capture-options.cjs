@@ -5,7 +5,8 @@
 // passes, which Allume relies on (LIBRARY.md): the FreezeDryer class given
 // directly, prepareClone, processSubresource (a link the hook skips is never
 // fetched), a fetchResource that returns a Blob, null, or a promise that never
-// settles (bounded by resourceTimeoutMs), metaName: null, an async caller
+// settles (bounded by resourceTimeoutMs), a deadlineMs of Infinity (which
+// setTimeout cannot honor, so the default applies), metaName: null, an async caller
 // dryResource (awaited, for sheets and the root), url (the meta's URL and
 // freeze-dry's docUrl), and the freezeDry() function fallback, which refuses
 // the class-only hooks. The live page must stay untouched.
@@ -39,6 +40,8 @@ async function captureWithOptions({ libs, base }) {
     url: base + "/sub/original",
     metaName: null,
     resourceTimeoutMs: 1000,
+    // setTimeout would fire Infinity at once; the library uses the default.
+    deadlineMs: Infinity,
     fetchResource: async (url) => {
       log.fetched.push(url);
       if (url.endsWith("/hang.svg")) {

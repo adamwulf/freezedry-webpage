@@ -122,6 +122,11 @@ websnap also loads files from this repository by path, at a pinned commit:
 `turndown-plugin-gfm.js`). Moving or renaming any of them breaks websnap's
 next pin update.
 
+Allume's extension loads the four library files by path from its pinned
+commit: `extension/src/lib/markdown-core.js`, `viewport-units.js`,
+`viewport-freeze.js`, and `capture-core.js`. Moving or renaming any of them
+(or changing `package.json`'s `"files"`) breaks Allume's next pin update.
+
 ## Using the capture and Markdown code as a library
 
 The four files in `package.json`'s `"files"` (`markdown-core.js`,

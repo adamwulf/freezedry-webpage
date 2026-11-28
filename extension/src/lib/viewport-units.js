@@ -10,13 +10,14 @@
 // height:100vh becomes height:calc(var(--freezedry-vh, 1vh) * 100) — and the
 // capture sets those properties to the capture-time height. The WIDTH stays
 // live: vw is never rewritten, and the variables for the width axis hold 1vw
-// (see the capture's viewportUnitVariablesCss), so the archive renders as if its
-// viewport height were always the capture height, at whatever width it has.
+// (see viewportUnitVariablesCss in viewport-freeze.js), so the archive renders
+// as if its viewport height were always the capture height, at whatever width
+// it has.
 //
 // vb and vi resolve in each BOX's writing mode (CSS Values 4): vb is the height
-// of a horizontal box but the width of a vertical one. The capture therefore
+// of a horizontal box but the width of a vertical one. The freeze therefore
 // sets their variables per box, not once for the document (see
-// collectWritingModeAxes in capture-page.js).
+// collectWritingModeAxes in viewport-freeze.js).
 //
 // Given a media evaluator, the rewriter also freezes every height-derived media
 // feature (see freezeMediaQueryList). var() is illegal in a media condition, so

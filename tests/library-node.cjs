@@ -100,6 +100,8 @@ async function checkMarkdown(libraries) {
     url: SOURCE_URL,
     now: new Date("2026-01-02T03:04:05Z"),
     libraries,
+    // setTimeout would fire Infinity at once; the default bound applies.
+    imageTimeoutMs: Infinity,
     fetchImage: async (url) => {
       fetched.push(url);
       return url.endsWith("missing.png") ? null : new Blob([new Uint8Array([1, 2, 3])], { type: "image/png; charset=binary" });

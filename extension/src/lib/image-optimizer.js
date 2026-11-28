@@ -348,19 +348,6 @@ var FDImageOptimizer = (function () {
     return String(contentType || "").split(";", 1)[0].trim().toLowerCase();
   }
 
-  function blobToDataUri(blob) {
-    return new Promise(function (resolve, reject) {
-      const reader = new FileReader();
-      reader.onload = function () {
-        resolve(reader.result);
-      };
-      reader.onerror = function () {
-        reject(reader.error || new Error("Could not read blob"));
-      };
-      reader.readAsDataURL(blob);
-    });
-  }
-
   function base64ToBytes(base64) {
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
@@ -373,7 +360,6 @@ var FDImageOptimizer = (function () {
   return {
     buildEligibleImageUrlSet: buildEligibleImageUrlSet,
     optimizeImageBlob: optimizeImageBlob,
-    blobToDataUri: blobToDataUri,
     base64ToBytes: base64ToBytes,
     normalizeMime: normalizeMime
   };

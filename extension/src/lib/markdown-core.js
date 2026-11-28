@@ -89,6 +89,8 @@
   // Image inlining, which runs only when the caller passes fetchImage.
   const IMAGE_TIMEOUT_MS = 30000; // per unique image: fetch, optimize, and encode
   const IMAGE_MAX_BYTES = 8 * 1024 * 1024; // bigger images keep their remote URL
+  // The longest delay setTimeout honors; a larger one (or Infinity) fires at once.
+  const MAX_TIMER_MS = 2147483647;
   // Placeholder scheme swapped into <img src> before Turndown runs; the regex in
   // referenceizeImages() below must match this prefix.
   const TOKEN_PREFIX = "fd-inline-img:";
@@ -394,8 +396,11 @@
   // non-image responses keep their remote URL — the export must degrade, never
   // fail, on a bad image. Each image's wait is bounded on its own.
   async function inlineImages(container, baseUrl, renderedSizes, fetchImage, options) {
-    const timeoutMs = Number(options.imageTimeoutMs) > 0
-      ? Number(options.imageTimeoutMs)
+    // A timeout setTimeout cannot honor (not positive, or past MAX_TIMER_MS,
+    // Infinity included) falls back to the default.
+    const requestedTimeout = Number(options.imageTimeoutMs);
+    const timeoutMs = requestedTimeout > 0 && requestedTimeout <= MAX_TIMER_MS
+      ? requestedTimeout
       : IMAGE_TIMEOUT_MS;
     const maxBytes = Number(options.imageMaxBytes) > 0
       ? Number(options.imageMaxBytes)
