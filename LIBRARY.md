@@ -68,7 +68,9 @@ pass) and is not part of the package.
   is bounded by `imageTimeoutMs` and keeps its URL. A hung capture
   sub-resource is bounded only by `resourceTimeoutMs`, or by a
   `fetchResource` that honors `init.signal` (which freeze-dry aborts after
-  `timeoutMs`). Without either, `deadlineMs` rejects the whole capture.
+  `timeoutMs`; with `timeoutMs: Infinity` it never aborts, so then only
+  `resourceTimeoutMs` bounds it). Without either, `deadlineMs` rejects the
+  whole capture.
   Every wait has a bound.
 - Timeouts are milliseconds. A value that is not a positive number, or is
   past 2147483647 (the longest delay `setTimeout` honors, so `Infinity`
@@ -186,7 +188,7 @@ removed. The library also does these steps:
 | `resourceTimeoutMs` | none | A bound on each `fetchResource` call. A fetch that has not settled in time counts as a failed sub-resource. |
 | `metaName` | `"freezedry-webpage-capture"` | The name of the capture meta tag. Its content is the JSON of `metadata`. `null` leaves the tag out. |
 | `viewportUnits`, `viewportFreeze` | the globals | `FDViewportUnits` and `FDViewportFreeze`. Without either one, or with `null`, the viewport-height freeze is skipped. |
-| `prepareClone(clone)` | none | Called synchronously right after freeze-dry clones the page, before the crawl. `clone` is freeze-dry's `DomCloneResource` (`clone.doc` is the cloned document). This needs the `FreezeDryer` class. |
+| `prepareClone(clone)` | none | Called synchronously right after freeze-dry clones the page and collects its links, before the crawl. `clone` is freeze-dry's `DomCloneResource` (`clone.doc` is the cloned document). A link it adds is not crawled (see below). This needs the `FreezeDryer` class. |
 | `processSubresource(link, recurse, next)` | none | Wraps freeze-dry's per-link step at every depth. Call `next(link, recurse)` to process the link. Return without calling `next` to skip it, in which case it is never fetched. This needs the `FreezeDryer` class. |
 | `dryResource(resource, isRootDocument)` | none | Runs after the library's own work on each resource: stylesheets, images, frames, and last the root. freeze-dry awaits what it returns. |
 
@@ -242,8 +244,16 @@ edit can lose work or, in the cases named below, land on the wrong element:
   siblings look alike (repeated cards or list items with the same tag and
   class and no `id`), each lands on its neighbor.
 
-Other attribute edits and text edits are safe. Make CSS and structural edits
-in the root `dryResource` instead, which runs after `materializeCssom` and
+freeze-dry also collects the clone's links in the `FreezeDryer` constructor,
+before `prepareClone` runs. So a link that `prepareClone` adds is never
+crawled: a new element, a newly added `src`, `href`, or `srcset` (say, a lazy
+image's `data-src` copied into `src`), or a `url()` in new CSS. It keeps its
+non-`data:` URL, which the archive's CSP blocks. An element `prepareClone`
+removes is still fetched. Make such fixes on the live page before the
+capture instead.
+
+Text edits, and attribute edits that touch none of the above, are safe. Make
+CSS and structural edits in the root `dryResource` instead, which runs after `materializeCssom` and
 the freeze (or, with the step-level API, after `materializeCssom`). Note
 that CSS added there, after `afterDry`, is not viewport-frozen: its `vh`
 units and height media stay live.
@@ -420,7 +430,9 @@ break them without an error. After changing the bundle, run
    `result` (a `DomCloneResource`; `result.doc` is the clone), and
    `freezeDry()` is `(await new FreezeDryer(doc, options).run()).result.string`.
    The censuses and the form snapshot taken just before the constructor
-   record element paths and positions that must match the clone.
+   record element paths and positions that must match the clone. The
+   constructor also collects the clone's links (`findLinksInDom`), so the
+   crawl covers the links that exist at that moment.
 4. A crawled stylesheet ends up as a base64 `data:text/css` URL (with an
    optional `charset=utf-8`), in a `<link href>` or an `@import`. The freeze
    decodes that form to freeze the sheet's media queries. Any other form is

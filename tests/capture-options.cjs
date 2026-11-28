@@ -6,7 +6,8 @@
 // directly, prepareClone, processSubresource (a link the hook skips is never
 // fetched), a fetchResource that returns a Blob, null, or a promise that never
 // settles (bounded by resourceTimeoutMs), a deadlineMs of Infinity (which
-// setTimeout cannot honor, so the default applies), metaName: null, an async caller
+// setTimeout cannot honor, so the default applies), a timeoutMs of Infinity
+// (which freeze-dry receives as is: no crawl budget), metaName: null, an async caller
 // dryResource (awaited, for sheets and the root), url (the meta's URL and
 // freeze-dry's docUrl), and the freezeDry() function fallback, which refuses
 // the class-only hooks. The live page must stay untouched.
@@ -34,9 +35,17 @@ async function captureWithOptions({ libs, base }) {
     (0, eval)(lib);
   }
   const module = await import(base + "/freeze-dry.js");
-  const log = { prepareClone: null, processed: [], dryCalls: [], fetched: [] };
+  const log = { prepareClone: null, processed: [], dryCalls: [], fetched: [], crawlBudget: null };
+  // Records the crawl budget freeze-dry received (its constructor reads
+  // config.timeout in initAbortController).
+  class RecordingFreezeDryer extends module.default.FreezeDryer {
+    initAbortController() {
+      log.crawlBudget = String(this.config.timeout);
+      return super.initAbortController();
+    }
+  }
   const capture = await FDCapture.freezeDryPage(document, {
-    freezeDry: module.default.FreezeDryer,
+    freezeDry: RecordingFreezeDryer,
     url: base + "/sub/original",
     metaName: null,
     resourceTimeoutMs: 1000,
@@ -118,6 +127,7 @@ async function captureWithOptions({ libs, base }) {
       "the capture leaves the live markup untouched");
 
     const { html, log } = outcome;
+    assert.equal(log.crawlBudget, "Infinity", "timeoutMs: Infinity reaches freeze-dry as no crawl budget");
     assert.equal(log.prepareClone, 3, "prepareClone gets the clone before the crawl");
     assert.ok(html.includes('data-prepared="yes"'), "a prepareClone edit reaches the archive");
     assert.ok(!html.includes("freezedry-webpage-capture"), "metaName: null leaves the capture meta out");
