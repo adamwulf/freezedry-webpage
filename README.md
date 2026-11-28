@@ -246,9 +246,10 @@ no layout. Run `node tests/library-node.cjs [/path/to/node_modules/linkedom]`.
   without one of those tokens, is saved like any other text. A `<select>`
   (such as a card expiry month) keeps its choice, and hidden, checkbox,
   radio, and button inputs are saved as usual. Markup that freeze-dry keeps
-  as text is not rewritten: the `srcdoc` of a frame the page cannot read,
-  and a frame's original `data:` URL. Typing never changes that text, so
-  only a value the page itself wrote there stays. The PDF and PNG exports show
+  as text is saved as the page wrote it: the `srcdoc` of a frame the page
+  cannot read or of a frame inside another inline frame, and a frame's
+  original `data:` URL. Typing does not change that text, but a page script
+  that copies typed text into it puts that text in the file. The PDF and PNG exports show
   the page as it looks, card numbers included (a password shows as dots).
   File picker selections and uploaded file contents are not preserved.
   Checkboxes retain their checked state, but the script-only indeterminate

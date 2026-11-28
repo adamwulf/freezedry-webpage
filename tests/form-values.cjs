@@ -24,6 +24,11 @@ const FRAMED_SENSITIVE = [
   ["frame1", "framedPassword"], ["frame2", "framedPassword"],
   ["srcdocFrame", "srcdocOtp"], ["blankFrame", "blankPassword"]
 ];
+// A same-origin src frame, cloned with the page. Its own srcdoc child is
+// serialized by that frame's dry(), not the root's.
+const CLONED_FRAME = '<input id="framed" value="original"><input id="framedPassword" type="password">' +
+  '<iframe srcdoc="<input id=nestedOtp autocomplete=one-time-code value=SECRET-nested>' +
+  '<input id=nestedName value=kept-nested>"></iframe>';
 // A sandboxed frame the parent cannot read, so freeze-dry fetches it.
 const FETCHED_FRAME = '<input id="fetchedPassword" type="password" value="SECRET fetched">' +
   '<input id="fetchedCard" autocomplete="cc-number" value="SECRET fetched card">' +
@@ -71,10 +76,13 @@ const fixture = `<!doctype html><title>Form capture regression</title>
 <iframe id="srcdocFrame" srcdoc="<input id=srcdocOtp autocomplete=one-time-code value=SECRET-srcdoc>"></iframe>
 <iframe id="blankFrame"></iframe>`;
 
-// The live values of the sensitive fields, top document and frames.
+// The live values of the sensitive fields, top document and frames, and the
+// markup of each readable frame.
 function readSensitive({ ids, framed }) {
-  return ids.map((id) => document.getElementById(id).value).concat(framed.map(([frame, id]) =>
-    document.getElementById(frame).contentDocument.getElementById(id).value));
+  const frameDoc = (frame) => document.getElementById(frame).contentDocument;
+  return ids.map((id) => document.getElementById(id).value)
+    .concat(framed.map(([frame, id]) => frameDoc(frame).getElementById(id).value))
+    .concat(framed.map(([frame]) => frameDoc(frame).documentElement.outerHTML));
 }
 
 // The archive and every frame document inside it. freeze-dry stores a cloned
@@ -109,8 +117,7 @@ function readState() {
       response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
     } else {
       response.setHeader("Content-Type", "text/html");
-      response.end(request.url === "/frame"
-        ? '<input id="framed" value="original"><input id="framedPassword" type="password">'
+      response.end(request.url === "/frame" ? CLONED_FRAME
         : request.url === "/fetched-frame" ? FETCHED_FRAME : fixture);
     }
   });
@@ -176,7 +183,9 @@ function readState() {
     }, { ids: SENSITIVE_IDS, framed: FRAMED_SENSITIVE });
     await page.locator("#file").setInputFiles({ name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("file contents") });
     const liveSensitive = await page.evaluate(readSensitive, { ids: SENSITIVE_IDS, framed: FRAMED_SENSITIVE });
-    assert.ok(liveSensitive.every((value) => value.startsWith("SECRET")), "every sensitive field holds a value");
+    const valueCount = SENSITIVE_IDS.length + FRAMED_SENSITIVE.length;
+    assert.ok(liveSensitive.slice(0, valueCount).every((value) => value.startsWith("SECRET")), "every sensitive field holds a value");
+    assert.ok(liveSensitive.slice(valueCount).every((html) => html.includes('value="SECRET')), "every frame's markup holds its synced value");
     const expected = await page.evaluate(readState);
     expected.find((state) => state.id === "file").value = "";
     for (const id of SENSITIVE_IDS) {
@@ -215,6 +224,8 @@ function readState() {
       assert.ok(!html.includes("SECRET"), "no password, one-time code, or card value reaches the archive");
     }
     assert.ok(documents.some((html) => html.includes('value="kept fetched"')), "the fetched frame keeps other values");
+    assert.equal(documents.filter((html) => html.includes("nestedOtp") && html.includes("kept-nested")).length, 2,
+      "both cloned frames keep their srcdoc child and its ordinary value");
     for (const id of ["srcdocOtp", "blankPassword"]) {
       assert.ok(archive.includes(id), `the ${id} frame is in the archive`);
     }

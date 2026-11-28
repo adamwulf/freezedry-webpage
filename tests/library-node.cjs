@@ -201,10 +201,19 @@ function checkSensitiveFormValues() {
     assert.equal(slots[index].tag, index === 4 ? "textarea" : "input");
   }
 
-  for (const snapshots of [FDCapture.snapshotFormValues(document), null]) {
+  const cases = [
+    ["paired", true, () => {}],
+    ["no snapshot", false, () => {}],
+    // A prepareClone hook added a control, so the snapshot does not pair.
+    ["count mismatch", true, (clone) => clone.body.appendChild(clone.createElement("input"))],
+    // The clone's card no longer looks sensitive; its skipped slot still clears it.
+    ["autocomplete stripped", true, (clone) => clone.getElementById("card").removeAttribute("autocomplete")]
+  ];
+  for (const [label, withSnapshot, prepare] of cases) {
     const clone = parseHTML(markup).document;
+    prepare(clone);
+    const snapshots = withSnapshot ? FDCapture.snapshotFormValues(document) : null;
     FDCapture.materializeFormValues({ doc: clone, originalDoc: document }, snapshots);
-    const label = snapshots ? "paired" : "no snapshot";
     assert.equal(clone.getElementById("password").getAttribute("value"), null, `${label}: password`);
     assert.equal(clone.getElementById("card").getAttribute("value"), null, `${label}: card number`);
     assert.equal(clone.getElementById("code").textContent, "", `${label}: one-time code`);

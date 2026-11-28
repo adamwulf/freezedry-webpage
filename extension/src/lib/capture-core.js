@@ -69,7 +69,7 @@ globalThis.FDCapture = (function () {
     "submit", "reset", "button", "image", "hidden", "checkbox", "radio"
   ]);
   // The frames freeze-dry serializes into srcdoc from their parent's dry()
-  // (its updateSrcdocValues), without a dryResource call of their own.
+  // (its updateSrcdocValues), most without a dryResource call of their own.
   const INLINE_FRAME_SELECTOR = "iframe[srcdoc], iframe:not([src])";
 
   // options (LIBRARY.md has the details):
@@ -541,20 +541,21 @@ globalThis.FDCapture = (function () {
     clearInlineFrames(resource);
   }
 
-  // freeze-dry never passes an inline frame (srcdoc, or no src) to
-  // dryResource: the parent's dry() serializes the frame's copy straight into
-  // its srcdoc attribute. So clear that copy's sensitive controls now. A
+  // The parent's dry() serializes the copy of each inline frame (srcdoc, or
+  // no src) straight into its srcdoc attribute, and most of those frames
+  // never reach dryResource. So clear that copy's sensitive controls now. A
   // cloned resource caches each frame's copy, so dry() serializes this same
-  // one. Only sensitive controls change there; the frame's other controls
-  // keep the values their markup has, as before.
+  // one. Only direct children: an inline frame's own copy never dries, so a
+  // frame inside it keeps its literal srcdoc. Only sensitive controls change;
+  // the frame's other controls keep the values their markup has, as before.
   function clearInlineFrames(resource) {
     if (typeof resource.getContentDocOfFrame !== "function") {
       return;
     }
     for (const frame of resource.doc.querySelectorAll(INLINE_FRAME_SELECTOR)) {
       const inline = resource.getContentDocOfFrame(frame);
-      if (inline) {
-        materializeFormValues(inline, null);
+      if (inline && inline.doc) {
+        formControls(inline.doc).filter(isSensitiveFormControl).forEach(clearSensitiveValue);
       }
     }
   }

@@ -296,19 +296,24 @@ What happens to a sensitive field:
   fetched instead of cloning. The page's own markup can hold the typed value
   too: React, for example, copies a controlled input's value into its
   `value` attribute.
-- **Inline frames.** freeze-dry never passes a `srcdoc` frame or a frame
-  with no `src` to `dryResource`. The parent's `dry()` writes the frame's
-  copy into its `srcdoc` attribute. So `materializeFormValues` also clears
-  the sensitive fields in those copies of `resource.doc`'s frames, through
-  `resource.getContentDocOfFrame(frame)`. Their other fields are not
-  written. A caller that builds its own `resource` without that method
-  (a linkedom test, say) gets no inline-frame pass.
+- **Inline frames.** A resource's `dry()` writes the copy of each of its
+  `srcdoc` frames and frames with no `src` into that frame's `srcdoc`
+  attribute. Most of those frames never get a `dryResource` call of their
+  own (a `srcdoc` frame gets one only when it also has a `src` and has
+  navigated away from its `srcdoc`). So `materializeFormValues` also clears
+  the sensitive fields in those copies of `resource.doc`'s direct child
+  frames, through `resource.getContentDocOfFrame(frame)`, before `dry()`.
+  Their other fields are not written. It goes one level deep: an inline
+  frame's own copy never dries, so a frame inside it keeps its literal
+  `srcdoc`. A caller that builds its own `resource` without
+  `getContentDocOfFrame` (a linkedom test, say) gets no inline-frame pass.
 
 Markup that freeze-dry keeps as text is not rewritten: the `srcdoc` of a
-frame the page cannot read (a sandboxed one), or of a frame inside a
-fetched document, and the `data:` URL freeze-dry saves in a frame's
-`data-original-src`. Typing into a field never changes that text, so only
-a value the page itself wrote into it stays in the archive.
+frame the page cannot read (a sandboxed one), of a frame inside a fetched
+document, or of a frame inside an inline frame, and the `data:` URL
+freeze-dry saves in a frame's `data-original-src`. That text is saved as
+the page wrote it. Typing into a field does not change it, but a page
+script that copies typed text into it puts that text in the archive.
 
 The live page is never changed.
 
@@ -501,12 +506,12 @@ break them without an error. After changing the bundle, run
    Anything else is read as `{ blob, url }`.
 7. `options.docUrl` replaces `doc.URL` for resolving URLs and for
    `<link rel="original">`.
-8. A `srcdoc` frame or a frame with no `src` (`iframe[srcdoc],
-   iframe:not([src])`) gets no `dryResource` call. The parent resource's
-   `dry()` serializes it into `srcdoc` (`updateSrcdocValues`) from
+8. A resource's `dry()` serializes each `iframe[srcdoc], iframe:not([src])`
+   into its `srcdoc` attribute (`updateSrcdocValues`) from
    `getContentDocOfFrame(frame)`, which a `DomCloneResource` caches per
-   frame. `materializeFormValues` clears sensitive fields in that cached
-   copy.
+   frame. Such a frame gets its own `dryResource` call only when it has a
+   `src` link and its document's URL is not `about:srcdoc`.
+   `materializeFormValues` clears sensitive fields in that cached copy.
 
 The vendored bundle (`extension/src/vendor/freeze-dry.js`) is an esbuild
 build of the CommonJS package. It exports `freezeDry` and `default`, and
